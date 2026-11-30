@@ -19,5 +19,12 @@
     "date": "2026-11-27",
     "tag": "Evaluation",
     "summary": "Many teams test an AI system with a judge that reads the whole run and gives a score. It is fine for finding failures and a poor basis for approving a release or training a model. What the two stages of evaluation are, one worked case, and six questions that tell you which you are in."
+  },
+  {
+    "slug": "test-the-episode-not-the-call",
+    "title": "Test a model swap on the whole episode, not on the call",
+    "date": "2026-11-30",
+    "tag": "Routing",
+    "summary": "Moving one step of an AI agent to a cheaper model changes every call after it. On three real agents, replay passed a swap that lost 0.30 of episode success and LLM judges one that lost 0.35. Re-running episodes from the changed call caught both, and still moved five of six steps of one agent to small specialists at 0.39 of frontier cost."
   }
 ]
