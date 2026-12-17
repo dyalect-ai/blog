@@ -400,9 +400,12 @@ def feed():
 
 
 def sitemap():
-    urls = [SITE["base"], SITE["base"] + "posts/"]
-    urls += [SITE["base"] + p["slug"] + "/" for p in POSTS]
-    body = "\n".join(f"  <url><loc>{u}</loc></url>" for u in urls)
+    # lastmod: a post's "updated" date if posts.json has one, else its publication date
+    day = {p["slug"]: p.get("updated") or p["date"] for p in POSTS}
+    newest = max(day.values())
+    urls = [(SITE["base"], newest), (SITE["base"] + "posts/", newest)]
+    urls += [(SITE["base"] + p["slug"] + "/", day[p["slug"]]) for p in POSTS]
+    body = "\n".join(f"  <url><loc>{u}</loc><lastmod>{d}</lastmod></url>" for u, d in urls)
     return ('<?xml version="1.0" encoding="UTF-8"?>\n'
             '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
             f"{body}\n</urlset>\n")
