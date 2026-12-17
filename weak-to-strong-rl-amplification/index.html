@@ -1,0 +1,1642 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<title>Train a 0.8B model, improve a 27B one · Dyalect</title>
+<meta name="description" content="We ran reinforcement learning on a 0.8B model, measured how it changed the model&#x27;s next-token scores, and passed that change to a 27B model without labels. The 27B went from 75.3% to 79.4% on 360 reasoning problems. Copying the small model outright cost it 22.5 points.">
+<meta property="og:url" content="https://dyalect-ai.github.io/blog/weak-to-strong-rl-amplification/">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Dyalect">
+<meta property="og:title" content="Train a 0.8B model, improve a 27B one">
+<meta property="og:description" content="We ran reinforcement learning on a 0.8B model, measured how it changed the model&#x27;s next-token scores, and passed that change to a 27B model without labels. The 27B went from 75.3% to 79.4% on 360 reasoning problems. Copying the small model outright cost it 22.5 points.">
+<meta property="og:image" content="https://dyalect-ai.github.io/blog/weak-to-strong-rl-amplification/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%23000'/%3E%3Crect x='6' y='6' width='20' height='20' rx='2' fill='none' stroke='%23fff' stroke-width='2'/%3E%3Crect x='15.5' y='9.5' width='7' height='7' fill='%23F7611D'/%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="../assets/avatar.png">
+<style>
+  @font-face { font-family: 'Geist Variable'; font-weight: 100 900; src: url(fonts/geist-latin-wght-normal-BgDaEnEv.woff2) format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+  @font-face { font-family: 'Geist Variable'; font-weight: 100 900; src: url(fonts/geist-latin-ext-wght-normal-DC-KSUi6.woff2) format('woff2'); unicode-range: U+0100-02AF, U+0304, U+0308, U+0329, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+  
+  @font-face { font-family: 'Geist Mono Variable'; font-weight: 100 900; src: url(fonts/geist-mono-latin-wght-normal-XN7g48iV.woff2) format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+  @font-face { font-family: 'Geist Mono Variable'; font-weight: 100 900; src: url(fonts/geist-mono-latin-ext-wght-normal-Bwz-egvJ.woff2) format('woff2'); unicode-range: U+0100-02AF, U+0304, U+0308, U+0329, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+  
+
+  :root {
+    --purple: #F7611D; --purple-deep: #3B3A37; --ink: #000000; --paper: #F4F3EF; --paper-2: #E8E6E0;
+    --lime: #F7611D; --lime-ink: #1C1C1C; --white: #FFFFFF; --muted: rgba(255,255,255,.74);
+    --muted-ink: #5B5A55; --line: rgba(255,255,255,.18); --line-ink: rgba(0,0,0,.10); --rose: #C4281C;
+    --sans: 'Geist Variable', 'Noto Sans CJK SC', 'PingFang SC', 'Helvetica Neue', Arial, sans-serif;
+    --mono: 'Geist Mono Variable', 'Noto Sans Mono CJK SC', ui-monospace, Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; color: var(--ink); background: var(--paper); font: 17.5px/1.72 var(--sans);
+         -webkit-font-smoothing: antialiased; counter-reset: sn; }
+  a { color: var(--purple); text-decoration: none; border-bottom: 1px solid rgba(0,0,0,.3); }
+
+  /* hero, as on the report's cover slide */
+  .hero { position: relative; overflow: hidden; color: var(--white);
+          background: radial-gradient(1100px 700px at 85% 0%, #282828 0%, transparent 60%),
+                      linear-gradient(160deg, var(--purple) 0%, var(--purple-deep) 62%, #000000 100%); }
+  .hero::before { content: ''; position: absolute; inset: 0; background: none;
+                  opacity: .18; mix-blend-mode: overlay; pointer-events: none; }
+  .orb { position: absolute; border-radius: 50%; filter: blur(90px); pointer-events: none; }
+  .hero-in { position: relative; max-width: 1120px; margin: 0 auto; padding: 30px 32px 64px; }
+  .top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 84px; }
+  .brand { display: flex; align-items: center; gap: 12px; color: var(--white); border: 0; }
+  .mark { width: 30px; height: 30px; }
+  .word { font-size: 13px; font-weight: 600; letter-spacing: .2em; }
+  .meta { font: 12px var(--mono); letter-spacing: .14em; text-transform: uppercase; opacity: .62; }
+  .print-brand { display: none; }
+  .kicker { font: 13px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--lime);
+            display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-bottom: 22px; }
+  .kicker .n { padding: 3px 10px; border-radius: 2px; background: var(--lime); color: var(--ink); font-weight: 600; }
+  .hero h1 { font-weight: 500; font-size: 68px; line-height: 1.02; letter-spacing: -.04em; margin: 0; max-width: 1056px; }
+  .hero h1 .hl { color: var(--lime); }
+  .hero .lead { font-size: 21px; line-height: 1.6; color: var(--muted); max-width: 760px; margin: 26px 0 0;
+               text-align: justify; hyphens: auto; -webkit-hyphens: auto; }
+  .stats { display: flex; gap: 16px; margin-top: 44px; flex-wrap: wrap; }
+  .stat { background: rgba(255,255,255,.09); border: 1px solid var(--line); border-radius: 4px; padding: 18px 22px; min-width: 220px; flex: 1; max-width: 300px; }
+  .stat b { display: block; font-size: 40px; font-weight: 500; letter-spacing: -.04em; line-height: 1.1; color: var(--lime); }
+  .stat span { font-size: 14.5px; line-height: 1.45; color: var(--muted); display: block; margin-top: 6px; }
+.stat .k { font: 600 10.5px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--lime); opacity: .78; margin: 0 0 12px; }
+  .byline { margin-top: 40px; font: 13px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+  .byline b { color: var(--white); font-weight: 600; }
+  .byline .pdf { display: inline-block; margin-left: 12px; padding: 5px 11px 4px; border-radius: 2px;
+                 border: 1px solid rgba(255,255,255,.32); color: var(--white); text-decoration: none;
+                 letter-spacing: .08em; transition: background .15s, border-color .15s; }
+  .byline .pdf:hover { background: rgba(255,255,255,.14); border-color: rgba(255,255,255,.6); }
+
+  main { max-width: 1120px; margin: 0 auto; padding: 56px 32px 80px; }
+  .col { max-width: 680px; position: relative; }
+  h2 { font-weight: 500; font-size: 34px; line-height: 1.15; letter-spacing: -.03em; margin: 72px 0 18px; }
+  h2 .n { display: block; width: max-content; font: 600 13px/1 var(--mono); letter-spacing: .14em; color: var(--lime);
+          background: var(--ink); padding: 6px 11px; border-radius: 2px; margin-bottom: 14px; }
+  h3 { font-weight: 600; font-size: 21px; letter-spacing: -.015em; margin: 40px 0 8px; }
+  p { margin: 0 0 18px; }
+  main p, main li, figcaption { text-align: justify; hyphens: auto; -webkit-hyphens: auto; }
+  main .note, main .refs li, main .cite p { text-align: left; hyphens: manual; -webkit-hyphens: manual; }
+  em { font-style: italic; }
+  code { font: 500 .84em/1.5 var(--mono); color: #000000; background: rgba(0,0,0,.07);
+         border: 1px solid rgba(0,0,0,.14); border-radius: 4px; padding: .1em .38em .08em; white-space: nowrap; }
+  code.wrap { white-space: normal; box-decoration-break: clone; -webkit-box-decoration-break: clone; line-height: 1.6; }
+  code .tex { color: #A09E97; }
+  div.pattern { margin: 0 0 24px; padding: 13px 18px; background: #fff; border: 1px solid rgba(0,0,0,.16);
+                border-left: 3px solid var(--purple); border-radius: 4px; }
+  div.pattern code { font-size: 14px; color: var(--ink); background: none; border: 0; padding: 0; white-space: pre-wrap; }
+  div.pattern .pat-note { display: block; margin-top: 9px; font: 600 10.5px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--muted-ink); }
+  .findings code { color: var(--lime); background: rgba(255,255,255,.1); }
+  figcaption code { font-size: .9em; }
+  sup { font-size: .68em; line-height: 0; vertical-align: .6em; }
+  .math { white-space: nowrap; font-feature-settings: "tnum"; }
+  pre { font: 13.5px/1.65 var(--mono); background: #fff; color: var(--ink); padding: 18px 22px 18px 20px;
+        border: 1px solid rgba(0,0,0,.16); border-left: 3px solid var(--purple); border-radius: 4px;
+        white-space: pre-wrap; margin: 0 0 22px; box-shadow: none; }
+  pre code { background: none; padding: 0; font: inherit; color: inherit; white-space: inherit; }
+  pre .ln { display: block; padding-left: calc(var(--i) * 1ch + 4ch); text-indent: -4ch; }
+  pre .c { color: #A09E97; font-style: italic; }
+  pre .k { color: var(--purple); font-weight: 600; }
+  pre .f { color: var(--purple-deep); font-weight: 600; }
+  ul { padding-left: 22px; margin: 0 0 20px; }
+  li { margin-bottom: 8px; }
+
+  .findings { background: var(--ink); color: var(--white); border-radius: 4px; padding: 24px 28px 10px; margin: 8px 0 30px;
+              box-shadow: none; }
+  .findings p:first-child { font: 600 13px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--lime); margin-bottom: 12px; }
+  .findings ul { padding-left: 20px; }
+  .findings li { font-size: 16.5px; color: var(--muted); }
+  .findings li::marker { color: var(--lime); }
+  .findings b { color: var(--white); font-weight: 600; }
+
+  /* sidenotes */
+  .sn { counter-increment: sn; text-decoration: none; border-bottom: 0; color: var(--purple); }
+  .sn::after { content: var(--n, counter(sn)); font: 600 11px/0 var(--mono); vertical-align: super; color: var(--purple); margin-left: 1px; }
+  .note { float: right; clear: right; width: 290px; margin-right: -340px; margin-top: 4px; margin-bottom: 14px;
+          font-size: 13.5px; line-height: 1.5; color: var(--muted-ink); }
+  .note::before { content: var(--n, counter(sn)) "  "; font: 600 12px var(--mono); color: var(--purple); }
+  .note a { color: inherit; text-decoration: none; border-bottom: 1px solid rgba(0,0,0,.32); }
+  .note a:hover { color: var(--purple); border-bottom-color: var(--purple); }
+  .refs li[id] { scroll-margin-top: 24px; }
+  .refs li:target { background: rgba(247,97,29,.22); border-radius: 4px; }
+
+  figure { margin: 30px 0 36px; background: #fff; border: 1px solid rgba(0,0,0,.10); border-radius: 4px;
+           box-shadow: none; padding: 26px 26px 20px; }
+  figure.wide { width: min(1020px, calc(100vw - 64px)); }  /* column 680 + gap 50 + sidenotes 290 */
+  figcaption { font-size: 14px; line-height: 1.55; color: var(--muted-ink); margin-top: 16px; max-width: 760px; }
+  figcaption .fl { display: block; font: 600 12px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--purple); margin-bottom: 4px; }
+  figcaption b { color: var(--ink); font-weight: 600; }
+
+  /* weight explorer */
+  #wx { font-family: var(--sans); }
+  .wx-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+  .wx-tab { font: 500 14px var(--sans); color: var(--ink); background: var(--paper); border: 1px solid rgba(0,0,0,.16);
+            border-radius: 2px; padding: 7px 14px 7px 8px; cursor: pointer; display: inline-flex; gap: 8px; align-items: center; }
+  .wx-tab span { font: 600 11.5px var(--mono); background: #fff; color: var(--purple); border-radius: 2px; padding: 3px 8px; }
+  .wx-tab:hover { border-color: var(--purple); }
+  .wx-tab.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .wx-tab.on span { background: var(--lime); color: var(--ink); }
+  .wx-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 18px; margin-bottom: 12px; }
+  .wx-title { font-weight: 600; font-size: 17px; }
+  .wx-note { font-size: 14px; color: var(--muted-ink); line-height: 1.5; max-width: 640px; }
+  .wx-jumps { display: flex; background: var(--paper); border-radius: 2px; padding: 3px; flex: none; }
+  .wx-jump { font: 600 12px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted-ink);
+             background: none; border: 0; border-radius: 2px; padding: 6px 12px; cursor: pointer; }
+  .wx-jump:hover { color: var(--ink); background: #fff; }
+  .wx-frame { display: flex; justify-content: center; background: var(--paper); border-radius: 4px; padding: 14px; }
+  .wx-stage { position: relative; max-width: 100%; touch-action: pan-y; user-select: none; -webkit-user-select: none; cursor: crosshair; }
+  .wx-stage canvas { position: absolute; left: 0; top: 0; display: block; border-radius: 4px; }
+  .wx-lab { position: absolute; top: 8px; font: 600 11px var(--mono); letter-spacing: .08em; text-transform: uppercase;
+            padding: 4px 9px; border-radius: 2px; pointer-events: none; white-space: nowrap; transition: opacity .15s; }
+  .wx-lab.l { left: 8px; background: var(--ink); color: #fff; }
+  .wx-lab.r { right: 8px; background: var(--lime); color: var(--ink); }
+  .wx-handle { position: absolute; top: -6px; bottom: -6px; width: 3px; margin-left: -1.5px; background: var(--ink); cursor: ew-resize; touch-action: none; }
+  .wx-handle span { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 34px; height: 34px;
+                    border-radius: 50%; background: var(--ink); color: var(--lime); display: grid; place-items: center;
+                    font-size: 17px; box-shadow: none; }
+  .wx-handle::before { content: ""; position: absolute; inset: 0 -14px; }
+  .wx-tip { position: absolute; z-index: 3; max-width: 380px; background: var(--ink); color: #FFFFFF; font-size: 12.5px; line-height: 1.45;
+            padding: 9px 12px; border-radius: 4px; pointer-events: none; box-shadow: none; }
+  .wx-tip b { color: var(--lime); font: 600 12px var(--mono); }
+  .wx-tip span { color: rgba(255,255,255,.7); }
+  .wx-stats { display: flex; flex-wrap: wrap; gap: 6px 22px; margin-top: 12px; font: 12.5px var(--mono); color: var(--muted-ink); }
+  .wx-stats .sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 7px; vertical-align: -1px; }
+  .wx-stats .sw.b { background: var(--ink); } .wx-stats .sw.a { background: var(--lime); }
+  @media (max-width: 760px) {
+    .wx-head { flex-direction: column; align-items: flex-start; } .wx-frame { padding: 8px; }
+    .wx-tabs { gap: 6px; } .wx-tab { font-size: 13px; padding: 5px 11px 5px 6px; }
+  }
+
+  /* figure 1, as on the report's problem slide */
+  figure.problem { color: var(--white); border: 0; position: relative; overflow: hidden;
+                   background: radial-gradient(700px 400px at 90% 0%, #282828 0%, transparent 60%),
+                               linear-gradient(160deg, var(--purple) 0%, var(--purple-deep) 70%, #000000 100%); }
+  figure.problem figcaption { color: var(--muted); }
+  figure.problem figcaption .fl { color: var(--lime); }
+  figure.problem figcaption b { color: var(--white); }
+  .prompt { font: 14px var(--mono); color: var(--lime); margin: 2px 0 16px; }
+  .prompt span { color: var(--muted); }
+  .duo { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  .rc { background: var(--paper); color: var(--ink); border-radius: 4px; padding: 18px 20px; box-shadow: none; }
+  .rc-h { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; }
+  .who { font: 11.5px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted-ink); }
+  .verdict { font: 600 12px var(--mono); padding: 4px 10px; border-radius: 2px; white-space: nowrap; }
+  .verdict.bad { background: #FCE6E3; color: var(--rose); }
+  .verdict.good { background: var(--lime); color: var(--ink); }
+  .reply { background: none; color: var(--ink); padding: 0; margin: 0; border: 0; border-radius: 0; box-shadow: none;
+           font-size: 12.5px; line-height: 1.6;
+           white-space: pre-wrap; word-break: break-word; }
+  mark.bad { background: #FCE6E3; color: var(--rose); padding: 0 3px; border-radius: 4px; }
+  mark.ok { background: var(--lime); color: var(--ink); padding: 0 3px; border-radius: 4px; }
+
+  .pair { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 16px; align-items: baseline; font: 14px var(--mono);
+          background: var(--ink); color: var(--white); border-radius: 4px; padding: 16px 22px; margin: 0 0 22px; }
+  .pair .lab { color: var(--muted); font-size: 12px; letter-spacing: .1em; text-transform: uppercase; }
+  .pair .d { color: var(--ink); background: var(--lime); border-radius: 4px; padding: 0 8px; font-weight: 600; }
+  .pair .d.o { background: #FDC3A3; }
+  .pair .x { color: #FDC3A3; font-weight: 700; }
+
+  /* figure 8: the /zh trace */
+  .trace-wrap { display: grid; grid-template-columns: 1fr 250px; gap: 28px; }
+  .tl { font: 12.5px/1.5 var(--mono); margin-bottom: 5px; }
+  .tk { display: inline-block; white-space: pre; padding: 1px 2px; border-radius: 4px; margin: 1px 0; color: var(--muted-ink); }
+  .tk.sp { font-size: 10.5px; color: #7B7973; background: var(--paper); padding: 1px 5px; margin-right: 3px; }
+  .tk.nl { color: #A09E97; padding: 1px 4px; }
+  .tk.on { background: var(--paper-2); color: var(--purple-deep); }
+  .tk.first { background: var(--lime); color: var(--ink); font-weight: 600; }
+  .tk.cmd { outline: 1.5px solid var(--purple); font-weight: 700; color: var(--purple-deep); }
+  .tkey { display: flex; gap: 18px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted-ink); margin-top: 14px; }
+  .sw { display: inline-block; width: 13px; height: 13px; border-radius: 4px; vertical-align: -2px; margin-right: 6px; }
+  .sw.z { background: #fff; border: 1px solid var(--line-ink); }
+  .sw.on { background: var(--paper-2); border: 1px solid rgba(0,0,0,.3); }
+  .sw.first { background: var(--lime); }
+  .ft { border-left: 1px solid var(--line-ink); padding-left: 22px; }
+  .ft-t { font-size: 14px; font-weight: 600; margin-bottom: 12px; }
+  .ft-h { font: 600 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted-ink); margin: 2px 0 8px; }
+  .ft-h + .ftr ~ .ft-h { margin-top: 20px; }
+  .ftr { display: grid; grid-template-columns: 74px 1fr 36px; gap: 8px; align-items: center; font-size: 13px; margin-bottom: 5px; }
+  .ftt { font-family: var(--mono); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .ftb { background: var(--paper); border-radius: 4px; height: 10px; overflow: hidden; }
+  .ftb i { display: block; height: 100%; background: var(--purple); border-radius: 4px; }
+  .ftp { font-family: var(--mono); font-size: 12px; color: var(--muted-ink); text-align: right; }
+
+  table.lens { border-collapse: collapse; width: 100%; font-size: 13.5px; line-height: 1.4; }
+  table.lens td { padding: 7px 8px; border-top: 1px solid var(--line-ink); vertical-align: middle; }
+  table.lens tr:first-child td { border-top: 0; }
+  table.lens td.lm { width: 190px; color: var(--ink); font-weight: 600; }
+  table.lens td.lk { width: 54px; color: var(--muted-ink); font: 12px var(--mono); }
+  table.lens tr.hl td { background: #F4F3EF; }
+  .chip { display: inline-block; font: 12.5px/1.3 var(--mono); background: var(--paper-2); color: var(--purple-deep);
+          border-radius: 4px; padding: 2px 7px; margin: 2px 4px 2px 0; white-space: nowrap; }
+
+  .refs { font-size: 14px; line-height: 1.55; color: #3B3A37; padding-left: 20px; }
+  .refs li { margin-bottom: 7px; }
+  .cite { font-size: 14.5px; line-height: 1.55; }
+  .cite pre { font-size: 13px; }
+  @media (max-width: 760px) { pre { font-size: 12px; padding: 14px 14px 14px 13px; } }
+  hr { border: 0; border-top: 1px solid var(--line-ink); margin: 64px 0 30px; }
+
+  footer { background: var(--ink); color: var(--muted); }
+  footer div { max-width: 1120px; margin: 0 auto; padding: 26px 32px; display: flex; justify-content: space-between;
+               align-items: center; font: 12px var(--mono); letter-spacing: .12em; text-transform: uppercase; }
+
+  @media (max-width: 1180px) {
+    .sn::after { content: none; }
+    .note { float: none; display: inline; width: auto; margin: 0; font-size: 14px; }
+    .note::before { content: " [" var(--n, counter(sn)) ": "; font: inherit; color: var(--muted-ink); }
+    .note::after { content: "]"; }
+    figure.wide { width: 100%; }
+  }
+  @media (max-width: 760px) {
+    body { font-size: 16.5px; }
+    .hero-in { padding: 24px 20px 48px; }
+    .top { margin-bottom: 52px; }
+    .hero h1 { font-size: 44px; }
+    .hero .lead { font-size: 18px; }
+    .stat { max-width: none; }
+    main { padding: 40px 20px 64px; }
+    figure { padding: 18px 16px 14px; border-radius: 4px; }
+    .duo, .trace-wrap { grid-template-columns: 1fr; }
+    figure.wide .scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 0 -16px; padding: 0 16px; }
+    figure.wide .scroll svg { min-width: 760px; }
+    figure.wide .scroll::after { content: "scroll →"; display: block; font: 11px var(--mono); color: var(--muted-ink); margin-top: 6px; }
+    .ft { border-left: 0; padding-left: 0; }
+    h2 { font-size: 28px; }
+  }
+
+
+  .tabs { display: flex; gap: 6px; }
+  .tabs a { color: var(--white); font-size: 14.5px; font-weight: 500; padding: 6px 15px; border-radius: 2px;
+            border: 1px solid transparent; opacity: .78; transition: opacity .15s, background .15s; }
+  .tabs a:hover { opacity: 1; background: rgba(255,255,255,.08); }
+  .tabs a.on { opacity: 1; background: rgba(255,255,255,.12); border-color: var(--line); }
+
+
+/* build.py additions: skip link, contents, figure links, footer, print */
+.skip { position: absolute; left: -9999px; top: 0; z-index: 99; background: #000000; color: #fff; padding: 10px 16px; border-radius: 0 0 10px 0; }
+.skip:focus { left: 0; }
+:focus-visible { outline: 2px solid var(--purple); outline-offset: 3px; border-radius: 4px; }
+nav.toc { margin: 0 0 38px; padding: 22px 26px 18px; border: 1px solid rgba(0,0,0,.16); border-radius: 4px; background: #fff; box-shadow: none; }
+nav.toc .toc-h { margin: 0 0 10px; font: 600 10.5px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--muted-ink); }
+nav.toc ol { margin: 0; padding: 0; list-style: none; }
+nav.toc li { margin: 0; }
+nav.toc li.l2 + li.l2 { margin-top: 8px; }
+nav.toc a { display: grid; grid-template-columns: 2.7em 1fr; align-items: baseline; gap: 0 6px; padding: 6px 9px; margin: 0 -9px; border-bottom: 0; border-radius: 4px; color: var(--ink); text-decoration: none; font-size: 15.5px; line-height: 1.35; }
+nav.toc a:hover { background: rgba(0,0,0,.07); }
+nav.toc .n { font: 600 11px/1 var(--mono); letter-spacing: .07em; color: var(--purple); }
+nav.toc li.l3 a { font-size: 14px; color: var(--muted-ink); padding-left: 20px; }
+nav.toc li.l3 a:hover { color: var(--ink); }
+nav.toc + h2 { margin-top: 16px; }
+@media (max-width: 640px) {
+  nav.toc { padding: 18px 16px 14px; border-radius: 4px; }
+  nav.toc a { grid-template-columns: 2.3em 1fr; font-size: 14.5px; padding: 5px 7px; margin: 0 -7px; }
+  nav.toc li.l3 a { font-size: 13.5px; padding-left: 14px; }
+}
+a.figref { color: var(--purple); text-decoration: none; white-space: nowrap; border-bottom: 1px solid rgba(0,0,0,.3); }
+a.figref:hover { background: rgba(0,0,0,.08); }
+figure[id] { scroll-margin-top: 24px; }
+h2[id], h3[id] { scroll-margin-top: 24px; }
+p.totop { margin: 44px 0 0; text-align: center; }
+p.totop a { font: 600 12.5px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--purple); text-decoration: none; border-bottom: 0; }
+p.totop a:hover { text-decoration: underline; }
+footer nav { display: flex; gap: 18px; }
+footer nav a { color: inherit; text-decoration: none; border-bottom: 0; }
+footer nav a:hover { color: var(--white); }
+
+@media print {
+  /* --- page setup: A4, 170mm text block, same 680px-ish measure as the site --- */
+  @page { size: A4; margin: 15mm; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; box-sizing: border-box; }
+
+  html, body { background: #fff !important; color: #000000; }
+  body { width: 180mm !important; margin: 0 !important; padding: 0 !important;
+         font-family: 'Segoe UI', Arial, sans-serif !important; }
+
+  /* the article's own 17px scale, 1:1 with its 680px design column;
+     only the two typefaces are swapped so PDF text does not garble */
+  :root { --sans: 'Segoe UI', Arial, Helvetica, sans-serif !important;
+          --mono: Consolas, 'Courier New', monospace !important; }
+
+  p { margin-bottom: 3mm !important; }
+  h2 { margin: 9mm 0 3mm !important; }
+  h3 { margin: 6mm 0 2mm !important; }
+  .hero h1 { font-size: 42px !important; }
+  .hero .lead { font-size: 20px !important; }
+  .refs { font-size: 13.5px !important; line-height: 1.45 !important; }
+  .cite pre { font-size: 12px !important; }
+
+  /* --- screen chrome off --- */
+  .hero::before, .hero::after, .orb, nav.top, footer, p.totop, .skip, .byline .pdf { display: none !important; }
+
+  /* --- title block: scaled down from the hero, same hierarchy --- */
+  .print-brand { display: flex !important; align-items: center; gap: 3mm; margin: 0 0 9mm; }
+  .print-brand .mark { width: 8mm; height: 8mm; }
+  .print-brand span { font: 600 12px/1 'Segoe UI', Arial, sans-serif; letter-spacing: .22em; color: #000000; }
+
+  header.hero { background: none !important; color: #000000 !important; overflow: visible !important; padding: 0 !important; }
+  .hero-in { max-width: none !important; margin: 0 !important; padding: 0 !important; }
+  .kicker { color: #5B5A55 !important; }
+  .kicker .n { background: none !important; color: #000000 !important; padding: 0 !important; }
+  .hero h1 { font-size: 42px; line-height: 1.08; letter-spacing: -.02em; color: #000000 !important; max-width: none; }
+  .hero h1 .hl { color: #000000 !important; }
+  .hero .lead { font-size: 18px; line-height: 1.55; color: #3B3A37 !important; max-width: none;
+                margin: 5mm 0 0; text-align: justify; hyphens: auto; }
+  .byline { font-size: 12px; color: #5B5A55 !important; border-top: 1.2pt solid #000000;
+            margin-top: 7mm; padding-top: 2.5mm; }
+  .byline b { color: #000000 !important; }
+
+  /* --- body keeps the article's own type scale (17px / 34px / 14px) --- */
+  main { max-width: none !important; margin: 0 !important; padding: 0 !important; }
+  .col { max-width: none !important; }
+
+  h2, h3 { break-after: avoid; page-break-after: avoid; break-inside: avoid; page-break-inside: avoid; }
+  p { orphans: 3; widows: 3; }
+
+  a { color: #000000 !important; text-decoration: none !important; border-bottom: 0 !important; }
+  a.figref, a.sn { color: #000000 !important; }
+
+  /* sidenotes become bracketed inline notes */
+  .note { float: none !important; display: inline !important; width: auto !important; margin: 0 !important;
+          font-size: 14px !important; color: #3B3A37 !important; }
+  .note::before { content: " [" var(--n) ": " !important; }
+  .note::after { content: "]" !important; }
+
+  /* --- figures --- */
+  figure, figure.wide { width: 100% !important; max-width: 100% !important; margin: 6mm 0 !important;
+                        padding: 6mm 5mm 5mm !important; box-shadow: none !important; overflow: visible !important;
+                        break-inside: avoid; page-break-inside: avoid; }
+  figure .scroll { overflow: visible !important; margin: 0 !important; padding: 0 !important; }
+  figure.wide .scroll svg { min-width: 0 !important; width: 100% !important; height: auto !important; }
+  svg { max-width: 100% !important; height: auto !important; }
+  figcaption { max-width: none !important; }
+
+  /* --- contents --- */
+  nav.toc { border: 0 !important; box-shadow: none !important; background: #fff !important;
+            padding: 0 0 3mm !important; margin: 7mm 0 5mm !important; }
+  nav.toc a { border: 0 !important; }
+  nav.toc ol { columns: 2; column-gap: 10mm; }
+
+  /* --- code, rules, misc --- */
+  pre { box-shadow: none !important; break-inside: avoid; }
+  hr { border: 0; border-top: .6pt solid #D9D7D0; margin: 7mm 0; }
+  .findings { break-inside: avoid; }
+  div.pattern { break-inside: avoid; box-shadow: none !important; }
+
+  /* justified prose with unbreakable code spans goes left-aligned */
+  p.cite, .cite p, .refs li { text-align: left !important; hyphens: manual !important; }
+  p.cite code, .refs code { white-space: normal !important; }
+  .cite pre, .cite pre code { white-space: pre-wrap !important; overflow-wrap: anywhere !important;
+                              word-break: break-word !important; }
+  pre .ln { padding-left: 0 !important; text-indent: 0 !important; display: block; }
+  pre, pre code, code, .ln, .kicker, .byline, nav.toc .n, h2 .n, .note::before { font-family: Consolas, 'Courier New', monospace !important; }
+
+  /* --- references --- */
+  .refs { columns: 2; column-gap: 8mm; }
+  .refs li { break-inside: avoid; }
+}
+
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* Weight-writing article additions. All colors are from the Signal design system. */
+.hero .lead { max-width: 850px; }
+.hero .stats { max-width: 1040px; }
+.hero .stat { min-width: 190px; }
+.hero .stat b { font-feature-settings: "tnum"; }
+.hero .stat:first-child { background: rgba(247,97,29,.13); border-color: rgba(247,97,29,.38); }
+.hero .stat:first-child b { color: var(--lime); }
+.fig-title { font-weight: 600; font-size: 17px; margin: 0 0 5px; }
+.fig-sub { color: var(--muted-ink); font-size: 14px; line-height: 1.5; margin: 0 0 18px; }
+.legend { display:flex; flex-wrap:wrap; gap:8px 20px; margin:12px 0 0; font-size:12.5px; color:var(--muted-ink); }
+.legend span { display:inline-flex; align-items:center; gap:7px; }
+.legend i { display:inline-block; width:11px; height:11px; border-radius:3px; }
+.vis-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
+.rule { background:var(--paper); border:1px solid rgba(0,0,0,.14); border-radius: 4px; padding:16px; min-height:164px; }
+.rule .tag { display:inline-block; font:600 10px var(--mono); letter-spacing:.12em; text-transform:uppercase;
+             border-radius: 2px; padding:5px 9px; color:var(--purple); background:#fff; margin-bottom:11px; }
+.rule b { display:block; font-size:15px; margin-bottom:5px; }
+.rule p { text-align:left; color:var(--muted-ink); font-size:13.5px; line-height:1.5; margin:0; }
+.rule-diagram { height:42px; position:relative; margin:8px 2px 13px; }
+.rule-diagram::before { content:""; position:absolute; left:0; right:0; top:20px; height:7px; border-radius: 4px;
+                        background:linear-gradient(90deg,#E8E6E0,#F7611D); }
+.rule-diagram .own,.rule-diagram .budget { position:absolute; top:8px; width:2px; height:29px; background:var(--ink); }
+.rule-diagram .budget { background:var(--lime-ink); }
+.rule-diagram .own::after,.rule-diagram .budget::after { position:absolute; top:-10px; font:600 9px var(--mono); white-space:nowrap; }
+.rule-diagram .own::after { content:"model"; color:var(--ink); transform:translateX(-50%); }
+.rule-diagram .budget::after { content:"budget"; color:var(--lime-ink); transform:translateX(-50%); }
+.budget-ui { background:var(--paper); border-radius: 4px; padding:18px 20px 20px; margin-top:18px; }
+.budget-top { display:flex; align-items:flex-end; justify-content:space-between; gap:16px; margin-bottom:15px; }
+.budget-top label { font:600 11px var(--mono); letter-spacing:.12em; text-transform:uppercase; color:var(--muted-ink); }
+.budget-read { font:600 18px var(--mono); color:var(--purple); text-align:right; }
+.budget-ui input[type=range] { width:100%; accent-color:var(--purple); margin:0 0 18px; }
+.metric-bars { display:flex; flex-direction:column; gap:9px; }
+.metric-row { display:grid; grid-template-columns:205px 1fr 58px; gap:10px; align-items:center; transition:order .25s; }
+.metric-name { font-size:13px; color:var(--ink); }
+.metric-track { height:18px; background:#fff; border-radius: 4px; overflow:hidden; }
+.metric-fill { height:100%; width:0; border-radius: 4px; transition:width .25s; }
+.metric-value { font:600 12px var(--mono); text-align:right; }
+.budget-note { margin:15px 0 0; font-size:13.5px; color:var(--muted-ink); text-align:left; }
+.step-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
+.step-card { background:var(--paper); border:1px solid rgba(0,0,0,.14); border-radius: 4px; padding:14px; min-height:180px; }
+.step-head { display:flex; align-items:center; gap:8px; margin-bottom:8px; font-weight:600; font-size:14px; }
+.step-num { width:23px; height:23px; border-radius:50%; display:grid; place-items:center; font:600 11px var(--mono);
+            color:var(--ink); background:var(--lime); }
+.step-card svg { width:100%; height:58px; display:block; margin-bottom:7px; }
+.step-card p { margin:0; text-align:left; font-size:12.5px; line-height:1.48; color:var(--muted-ink); }
+.triple { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; }
+.teach-card { background:var(--paper); border:1px solid rgba(0,0,0,.14); border-radius: 4px; padding:16px; }
+.teach-card.good { border-color:rgba(0,0,0,.55); }
+.teach-card b { font-size:14px; display:block; min-height:42px; }
+.dots { display:grid; grid-template-columns:repeat(5,22px); gap:9px; margin:12px 0 14px; }
+.dot { width:20px; height:20px; border-radius:50%; border:2px solid #C4281C; }
+.dot.on { border:0; background:var(--purple); }
+.teach-result { font-size:13.5px; font-weight:600; color:var(--rose); }
+.teach-card.good .teach-result { color:var(--purple); }
+.teach-card p { font-size:12.5px; line-height:1.5; text-align:left; color:var(--muted-ink); margin:8px 0 0; }
+.pipe { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:12px; align-items:stretch; margin-bottom:22px; }
+.pipe-item { position:relative; background:var(--paper); border:1px solid rgba(0,0,0,.14); border-radius: 4px;
+             padding:13px 10px; text-align:center; min-height:94px; }
+.pipe-item::after { content:"→"; position:absolute; right:-17px; top:35px; color:var(--muted-ink); }
+.pipe-item:last-child::after { display:none; }
+.pipe-item:last-child { background:var(--ink); color:var(--white); }
+.pipe-item b { font-size:13px; display:block; }
+.pipe-item span { display:block; margin-top:5px; color:var(--muted-ink); font-size:11.5px; line-height:1.35; }
+.pipe-item:last-child span { color:var(--muted); }
+.turns { display:flex; flex-direction:column; gap:10px; }
+.turn { display:grid; grid-template-columns:95px 1fr; gap:13px; align-items:start; border:1px solid rgba(0,0,0,.14);
+        border-radius: 4px; padding:13px 15px; background:#fff; }
+.turn .tn { font:600 11px var(--mono); text-transform:uppercase; letter-spacing:.08em; color:var(--purple); }
+.turn p { margin:0 0 8px; text-align:left; font-size:13.5px; line-height:1.45; }
+.turn pre { margin:0; padding:10px 12px; border-radius: 4px; box-shadow:none; font-size:11.5px; line-height:1.45; }
+.turn.done { background:var(--ink); color:var(--white); border:0; }
+.turn.done .tn { color:var(--lime); }
+.turn.done p { color:var(--muted); }
+.turn.done b { color:var(--white); }
+.audit-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin:20px 0; }
+.audit { background:#fff; border:1px solid rgba(0,0,0,.14); border-radius: 4px; padding:15px; }
+.audit .a-k { font:600 10px var(--mono); letter-spacing:.12em; text-transform:uppercase; color:var(--purple); }
+.audit b { display:block; font-size:24px; margin:4px 0 5px; }
+.audit span { display:block; color:var(--muted-ink); font-size:12.5px; line-height:1.45; }
+.call { border-left:3px solid var(--lime-ink); background:#F4F3EF; border-radius:0;
+        padding:17px 20px; margin:22px 0; }
+.call b { color:var(--ink); }
+.call p { margin:0; text-align:left; font-size:15px; color:#3B3A37; }
+.repo-map { display:grid; grid-template-columns:160px 1fr; font-size:13.5px; border:1px solid rgba(0,0,0,.14);
+            border-radius: 4px; overflow:hidden; background:#fff; margin-bottom:22px; }
+.repo-map div { padding:10px 13px; border-top:1px solid var(--line-ink); }
+.repo-map div:nth-child(-n+2) { border-top:0; }
+.repo-map div:nth-child(odd) { font-family:var(--mono); color:var(--purple); background:var(--paper); }
+.chart-title { font-size:13px; font-weight:600; fill:var(--ink); }
+.chart-muted { font-size:11px; fill:var(--muted-ink); }
+.chart-lab { font-size:11.5px; fill:var(--ink); }
+.chart-tick { font-size:10.5px; fill:var(--muted-ink); }
+.only-print { display:none; }
+@media (max-width:760px) {
+  .vis-grid,.step-grid,.triple,.audit-grid { grid-template-columns:1fr; }
+  .pipe { grid-template-columns:1fr 1fr; }
+  .pipe-item::after { display:none; }
+  .metric-row { grid-template-columns:128px 1fr 48px; }
+  .metric-name { font-size:11.5px; }
+  .turn { grid-template-columns:1fr; }
+  .repo-map { grid-template-columns:110px 1fr; }
+}
+@media print {
+  .budget-ui input { display:none; }
+  .only-print { display:block; }
+}
+</style>
+<link rel="alternate" type="application/atom+xml" title="Dyalect" href="../feed.xml">
+<link rel="canonical" href="https://dyalect-ai.github.io/blog/weak-to-strong-rl-amplification/">
+
+<style>
+/* build.py additions: skip link, contents, figure links, footer, print (Signal design system) */
+.skip { position: absolute; left: -9999px; top: 0; z-index: 99; background: #000; color: #fff; padding: 10px 16px; }
+.skip:focus { left: 0; }
+:focus-visible { outline: 2px solid #CF4607; outline-offset: 2px; }
+nav.toc { margin: 0 0 56px; padding: 12px 0 16px; border-top: 1px solid #000; border-bottom: 1px solid #C2C0B9; }
+nav.toc .toc-h { margin: 0 0 12px; font: 500 12px/1.3 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: #5B5A55; }
+nav.toc ol { margin: 0; padding: 0; list-style: none; }
+nav.toc li { margin: 0; }
+nav.toc li.l2 + li.l2 { margin-top: 4px; }
+nav.toc a { display: grid; grid-template-columns: 3em 1fr; align-items: baseline; gap: 0 4px; padding: 5px 8px; margin: 0 -8px;
+            border-bottom: 0; border-radius: 2px; color: #000; text-decoration: none; font-size: 16px; line-height: 1.35;
+            transition: background 120ms cubic-bezier(.2,0,0,1); }
+nav.toc a:hover { background: #F4F3EF; }
+nav.toc .n { font: 500 12px/1 var(--mono); letter-spacing: .06em; color: #5B5A55; }
+nav.toc li.l3 a { font-size: 14px; color: #5B5A55; padding-left: 20px; }
+nav.toc li.l3 a:hover { color: #000; }
+nav.toc + h2 { margin-top: 16px; }
+@media (max-width: 640px) {
+  nav.toc a { grid-template-columns: 2.6em 1fr; font-size: 15px; }
+  nav.toc li.l3 a { font-size: 13.5px; padding-left: 14px; }
+}
+a.figref { color: #000; text-decoration: none; white-space: nowrap; border-bottom: 1px solid #A09E97; }
+a.figref:hover { border-bottom-color: #000; }
+figure[id] { scroll-margin-top: 24px; }
+h2[id], h3[id] { scroll-margin-top: 24px; }
+p.totop { margin: 56px 0 0; }
+p.totop a { font: 500 12px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: #000; text-decoration: none; border-bottom: 1px solid #000; }
+p.totop a:hover { border-bottom-width: 2px; }
+footer nav { display: flex; gap: 28px; }
+footer nav a { color: inherit; text-decoration: none; border-bottom: 0; }
+footer nav a:hover { color: #fff; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+</style>
+<style id="signal">
+/* Dyalect / Signal design system layer (tokens v1.0): orange, black, white, warm grey.
+   Flat fills, hairlines, radius 4px at most, light display type, mono labels. */
+:root {
+  --purple: #000; --purple-deep: #3B3A37; --ink: #000; --paper: #F4F3EF; --paper-2: #E8E6E0;
+  --lime: #F7611D; --lime-ink: #B63D07; --white: #fff; --muted: #A09E97;
+  --muted-ink: #5B5A55; --line: #3B3A37; --line-ink: #D9D7D0; --rose: #C4281C;
+  --orange: #F7611D; --orange-50: #FFF3EC; --orange-100: #FEE2D2; --orange-900: #431804;
+  --g50: #F4F3EF; --g100: #E8E6E0; --g300: #C2C0B9; --g400: #A09E97; --g500: #7B7973; --g600: #5B5A55; --g700: #3B3A37; --g800: #282828;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+}
+/* colours and components: screen and print */
+/* ---- article ---- */
+h2 { font-weight: 300; font-size: 38px; line-height: 1.12; letter-spacing: -.025em; border-top: 1px solid #000; padding-top: 14px; }
+h2 .n { display: block; width: auto; background: none; color: var(--g600); padding: 0; border-radius: 0;
+        font: 500 12px/1 var(--mono); letter-spacing: .06em; margin: 0 0 28px; }
+h3 { font-weight: 500; font-size: 20px; line-height: 1.25; letter-spacing: -.01em; margin: 48px 0 10px; }
+code { color: #000; background: var(--g100); border: 0; border-radius: 2px; }
+code .tex { color: var(--g600); }
+div.pattern { background: var(--g50); border: 0; border-left: 2px solid #000; border-radius: 0; }
+div.pattern .pat-note { font-weight: 500; letter-spacing: .06em; color: var(--g600); }
+pre { background: var(--g50); border: 0; border-left: 2px solid #000; border-radius: 0; box-shadow: none; }
+pre .c { color: var(--g600); }
+pre .k { color: #000; }
+pre .f { color: var(--g700); }
+hr { border-top: 1px solid var(--g300); }
+.sn, .sn::after, .note::before { color: #000; }
+.note { color: var(--g600); }
+.note a { border-bottom-color: var(--g400); }
+.note a:hover { color: #000; border-bottom-color: #000; }
+.refs { color: var(--g700); }
+.refs li:target { background: var(--orange-50); border-radius: 0; }
+
+.findings { background: #000; color: #fff; border-radius: 4px; box-shadow: none; padding: 28px 32px 14px; }
+.findings p:first-child { font: 500 12px/1.3 var(--mono); letter-spacing: .06em; color: var(--g400); margin-bottom: 16px; }
+.findings li { color: var(--g400); }
+.findings li::marker { color: #fff; }
+.findings b { color: #fff; font-weight: 500; }
+.findings code { color: #fff; background: var(--g800); }
+
+figure { background: #fff; border: 1px solid var(--g300); border-radius: 4px; box-shadow: none; }
+figcaption { color: var(--g600); }
+figcaption .fl { font: 500 12px/1.3 var(--mono); letter-spacing: .06em; color: #000; margin-bottom: 6px; }
+figcaption b { color: #000; font-weight: 500; }
+
+/* figure 1: the orange poster */
+figure.problem { background: var(--orange); color: #000; border: 0; }
+figure.problem figcaption { color: var(--orange-900); }
+figure.problem figcaption .fl, figure.problem figcaption b { color: #000; }
+.prompt { color: #000; }
+.prompt span { color: var(--orange-900); }
+.rc { background: #fff; border-radius: 2px; box-shadow: none; }
+.who { color: var(--g600); }
+.verdict { border-radius: 2px; font-weight: 500; }
+.verdict.bad, mark.bad { background: #FCE6E3; color: #C4281C; }
+.verdict.good, mark.ok { background: #000; color: #fff; }
+mark.bad, mark.ok { border-radius: 2px; }
+
+.pair { background: #000; border-radius: 4px; }
+.pair .lab { color: var(--g400); }
+.pair .d { background: var(--orange); color: #000; border-radius: 2px; font-weight: 500; }
+.pair .d.o { background: #FDC3A3; }
+.pair .x { color: #FDC3A3; }
+
+/* weight explorer */
+.wx-tab { background: #fff; border: 1px solid var(--g300); border-radius: 2px; }
+.wx-tab span { background: var(--g100); color: #000; border-radius: 2px; }
+.wx-tab:hover { border-color: #000; }
+.wx-tab.on { background: #000; color: #fff; border-color: #000; }
+.wx-tab.on span { background: var(--orange); color: #000; }
+.wx-jumps { background: var(--g100); border-radius: 2px; }
+.wx-jump { border-radius: 2px; font-weight: 500; }
+.wx-frame { background: var(--g50); border-radius: 2px; }
+.wx-lab { border-radius: 2px; font-weight: 500; }
+.wx-lab.r { background: var(--orange); color: #000; }
+.wx-handle, .wx-handle span { background: #000; }
+.wx-handle span { color: #fff; box-shadow: none; }
+.wx-tip { background: #000; border-radius: 2px; box-shadow: none; }
+.wx-tip b { color: #F98046; }
+.wx-stats .sw { border-radius: 0; }
+.wx-stats .sw.a { background: var(--orange); }
+
+/* figure 8: the /zh trace */
+.tk { border-radius: 2px; }
+.tk.on { background: var(--g100); color: #000; }
+.tk.first { background: var(--orange); color: #000; font-weight: 500; }
+.tk.cmd { outline: 1.5px solid #000; color: #000; }
+.sw { border-radius: 0; }
+.sw.on { background: var(--g100); border: 1px solid var(--g300); }
+.sw.first { background: var(--orange); }
+.ft { border-left-color: var(--g300); }
+.ftb { background: var(--g100); border-radius: 0; }
+.ftb i { background: #000; border-radius: 0; }
+table.lens td { border-top-color: var(--g100); }
+table.lens td.lm { font-weight: 500; }
+table.lens tr.hl td { background: var(--orange-50); }
+.chip { background: var(--g100); color: #000; border-radius: 2px; }
+
+@media screen {
+  /* body text justified with hyphenation; captions and the lead stay flush left */
+  main p, main li, .hero .lead { text-align: justify; hyphens: auto; -webkit-hyphens: auto; }
+  figcaption { text-align: left; hyphens: manual; -webkit-hyphens: manual; }
+  main { max-width: 1296px; padding: 88px 48px 128px; }
+  h2 { margin: 104px 0 24px; }
+  figure { padding: 28px 28px 22px; }
+  body { background: #fff; color: #000; }
+  a { color: #000; border-bottom: 1px solid var(--g400); transition: border-color 120ms var(--ease); }
+  a:hover { border-bottom-color: #000; }
+  :focus-visible { outline: 2px solid #CF4607; outline-offset: 2px; border-radius: 0; }
+  [data-theme="dark"] :focus-visible { outline-color: #F98046; }
+
+  /* ---- top bar + hero ---- */
+  .wrap { width: 100%; max-width: 1296px; margin: 0 auto; padding: 0 48px; }
+  .hero { background: #000; color: #fff; }
+  .hero::before, .orb { display: none; }
+  .top { display: block; margin: 0; border-bottom: 1px solid var(--g700); }
+  .top .wrap { height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 24px; }
+  .brand { display: flex; align-items: center; gap: 10px; color: #fff; border: 0; }
+  .mark { width: 24px; height: 24px; flex: none; display: block; }
+  .word { font-size: 19px; font-weight: 500; letter-spacing: -.02em; line-height: 1; text-transform: none; }
+  .tabs { display: flex; gap: 28px; }
+  .tabs a { font: 500 12px/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--g400);
+            padding: 8px 0; border: 0; border-bottom: 2px solid transparent; border-radius: 0; opacity: 1; background: none; }
+  .tabs a .n { margin-right: 8px; opacity: .6; }
+  .tabs a:hover { color: #fff; background: none; }
+  .tabs a.on { color: #fff; border-bottom-color: #fff; background: none; }
+  .hero-in { max-width: 1296px; padding: 112px 48px 0; }
+  .kicker { font: 500 12px/1.3 var(--mono); letter-spacing: .06em; color: var(--g400); gap: 16px; margin-bottom: 28px; }
+  .kicker .n { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border: 1px solid #fff; border-radius: 2px;
+               background: none; color: #fff; font-weight: 500; font-size: 11px; }
+  .hero h1 { font-weight: 300; font-size: clamp(44px, 6.4vw, 92px); line-height: 1.0; letter-spacing: -.035em; max-width: 13em; }
+  .hero h1 .hl { color: var(--orange); }
+  .hero .lead { font-size: 20px; line-height: 1.55; color: var(--g400); max-width: 46em; margin: 36px 0 0;
+                text-align: justify; hyphens: auto; -webkit-hyphens: auto; }
+  .hero .lead .math { color: #fff; }
+  .byline { margin-top: 72px; border-top: 1px solid var(--g700); padding: 16px 0 24px; font: 500 12px/1.3 var(--mono);
+            letter-spacing: .06em; color: var(--g400); }
+  .byline b { color: #fff; font-weight: 500; }
+  .byline .pdf { float: right; margin: -6px 0 0 16px; padding: 6px 10px; border: 1px solid #fff; border-radius: 2px; color: #fff;
+                 letter-spacing: .06em; transition: background 120ms var(--ease), color 120ms var(--ease); }
+  .byline .pdf:hover { background: #fff; color: #000; border-color: #fff; }
+
+  /* ---- footer (same as the rest of the site) ---- */
+  footer.site { background: #000; color: #fff; padding-top: 64px; overflow: hidden; }
+  footer.site div { max-width: none; margin: 0; padding: 0; display: block; font: inherit; letter-spacing: normal; text-transform: none; }
+  footer.site .wrap { max-width: 1296px; margin: 0 auto; padding: 0 48px; }
+  footer.site .foot { display: flex; justify-content: space-between; gap: 24px 48px; flex-wrap: wrap; align-items: flex-start; }
+  footer.site .brand .word { font-size: 17px; }
+  footer.site p { margin: 12px 0 0; font-size: 15px; line-height: 1.55; color: var(--g400); max-width: 36ch; text-align: left; }
+  footer.site nav { display: flex; gap: 12px 28px; flex-wrap: wrap; font-size: 17px; }
+  footer.site nav a { color: var(--g400); border: 0; }
+  footer.site nav a:hover { color: #fff; }
+  footer.site .giant { font-weight: 300; font-size: clamp(56px, 10vw, 136px); line-height: .8; letter-spacing: -.045em;
+                       margin: 64px 0 0; white-space: nowrap; user-select: none; color: #fff; max-width: none; }
+  footer.site .base { border-top: 1px solid var(--g700); margin-top: 40px; padding: 16px 0 24px; display: flex; justify-content: space-between;
+                      gap: 8px 24px; flex-wrap: wrap; color: var(--g400); font: 500 12px/1.3 var(--mono); letter-spacing: .06em; text-transform: uppercase; }
+
+  @media (max-width: 1180px) { .note::before { color: var(--g600); } }
+  @media (max-width: 760px) {
+    .wrap, footer.site .wrap { padding: 0 24px; }
+    .tabs { gap: 20px; }
+    .tabs a .n { display: none; }
+    .hero-in { padding: 64px 24px 0; }
+    .hero h1 { font-size: 44px; }
+    .hero .lead { font-size: 18px; }
+    .byline { margin-top: 48px; font-size: 11px; letter-spacing: .04em; }
+    .byline .pdf { float: none; display: block; width: max-content; margin: 14px 0 0; }
+    main { padding: 56px 24px 88px; }
+    h2 { font-size: 30px; margin-top: 80px; }
+    figure { padding: 18px 16px 14px; border-radius: 4px; }
+    footer.site .giant { margin-top: 48px; }
+  }
+}
+@media print {
+  .print-brand span { font: 500 16px/1 'Helvetica Neue', Arial, sans-serif !important; letter-spacing: -.01em !important; text-transform: none !important; color: #000 !important; }
+  .print-brand .mark { color: #000; }
+  .hero h1 { font-weight: 300 !important; letter-spacing: -.025em !important; }
+  .hero h1 .hl { color: #000 !important; }
+  .kicker .n { color: #B63D07 !important; }
+  a.figref, a.sn { color: #000 !important; }
+  figure.problem { background: #F7611D !important; color: #000 !important; }
+  figure.problem figcaption { color: #431804 !important; }
+  figure { border-radius: 2px !important; }
+  footer.site { display: none !important; }
+  figure.wide .scroll::after { content: none !important; }
+  figure.problem .rc { background: #fff !important; }
+  h2 .n { margin-bottom: 4mm !important; }
+}
+
+/* reading bar: the current section and how far through the article you are */
+.readbar { position: fixed; left: 0; right: 0; top: 0; z-index: 50; height: 44px; background: #fff; border-bottom: 1px solid var(--g300);
+           transform: translateY(-101%); transition: transform 200ms var(--ease); }
+.readbar.show { transform: none; }
+.readbar .wrap { height: 100%; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.readbar a { display: flex; align-items: baseline; gap: 12px; min-width: 0; color: #000; border: 0; font-size: 14px; }
+.readbar .n { font: 500 12px/1 var(--mono); letter-spacing: .06em; color: var(--g600); flex: none; }
+.readbar .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.readbar .pct { font: 500 12px/1 var(--mono); letter-spacing: .06em; color: var(--g600); flex: none; }
+.readbar i { position: absolute; left: 0; bottom: -1px; height: 2px; width: 0; background: #000; }
+@media (max-width: 760px) { .readbar .wrap { padding: 0 24px; } }
+@media print { .readbar { display: none !important; } }
+
+/* contents: a hairline list, no box */
+@media screen {
+  nav.toc { margin: 0 0 72px; padding: 0; background: none; border: 0; border-top: 1px solid #000; border-radius: 0; box-shadow: none; }
+  nav.toc .toc-h { display: flex; justify-content: space-between; margin: 0; padding: 12px 0 14px;
+                   font: 500 12px/1.3 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--g600); }
+  nav.toc ol { margin: 0; padding: 0; list-style: none; border-bottom: 1px solid var(--g300); }
+  nav.toc li { margin: 0; }
+  nav.toc li.l2 { border-top: 1px solid var(--g100); }
+  nav.toc li.l2 + li.l2 { margin-top: 0; }
+  nav.toc a { position: relative; display: grid; grid-template-columns: 44px 1fr; align-items: baseline; gap: 0; margin: 0;
+              padding: 11px 32px 11px 0; border: 0; border-radius: 0; background: none; color: #000; font-size: 16px; line-height: 1.35;
+              transition: color 120ms var(--ease); }
+  nav.toc a::after { content: "→"; position: absolute; right: 4px; top: 11px; opacity: 0; transform: translateX(-4px);
+                     transition: opacity 120ms var(--ease), transform 120ms var(--ease); }
+  nav.toc a:hover { background: none; }
+  nav.toc a:hover .t { text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px; }
+  nav.toc a:hover::after { opacity: 1; transform: none; }
+  nav.toc .n { font: 500 12px/1 var(--mono); letter-spacing: .06em; color: var(--g500); }
+  nav.toc li.l3 a { padding: 0 32px 11px 0; margin-top: -3px; font-size: 14px; color: var(--g600); grid-template-columns: 44px 1fr; }
+  nav.toc li.l3 a::before { content: "↳"; grid-column: 1; color: var(--g400); font-size: 12px; }
+  nav.toc li.l3 .n { display: none; }
+  nav.toc li.l3 a:hover { color: #000; }
+  nav.toc li.l3 a::after { top: 0; }
+  nav.toc + h2, nav.toc + span + h2 { margin-top: 0; }
+}
+
+/* the back link sits flush left in every post */
+p.totop { text-align: left; }
+
+/* Weight-writing post: its own components on Signal (after the shared layer) */
+.fig-title { font-weight: 500; font-size: 17px; letter-spacing: -.01em; color: #000; }
+.fig-sub { color: var(--g600); }
+.legend i { border-radius: 0; }
+
+/* figure 1: the result on a black panel */
+figure.problem { background: #000; color: #fff; border: 0; }
+figure.problem figcaption { color: var(--g400); }
+figure.problem figcaption .fl, figure.problem figcaption b { color: #fff; }
+
+/* figure 3: the metric and the budget slider */
+.rule { background: var(--g50); border: 0; border-radius: 2px; }
+.rule .tag { font: 500 11px/1 var(--mono); letter-spacing: .06em; padding: 5px 8px; border: 1px solid #000; border-radius: 2px; color: #000; background: transparent; }
+.rule b { font-weight: 500; }
+.rule p { color: var(--g600); }
+.rule-diagram::before { top: 23px; height: 2px; border-radius: 0; background: var(--g300); }
+.rule-diagram .own { background: #000; }
+.rule-diagram .budget { background: var(--orange); }
+.rule-diagram .own::after { color: #000; font-weight: 500; }
+.rule-diagram .budget::after { color: #B63D07; font-weight: 500; }
+.budget-ui { background: var(--g50); border-radius: 2px; padding: 20px 22px 22px; }
+.budget-top label { font-weight: 500; letter-spacing: .06em; color: var(--g600); }
+.budget-read { font: 500 18px/1 var(--mono); color: #000; font-feature-settings: "tnum"; }
+.budget-ui input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 28px; margin: 0; background: transparent; cursor: pointer; accent-color: #000; }
+.budget-ui input[type=range]::-webkit-slider-runnable-track { height: 2px; background: #000; }
+.budget-ui input[type=range]::-moz-range-track { height: 2px; background: #000; }
+.budget-ui input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; margin-top: -8px; border-radius: 50%; background: #000; border: 3px solid var(--g50); box-shadow: 0 0 0 1px #000; }
+.budget-ui input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; background: #000; border: 3px solid var(--g50); box-shadow: 0 0 0 1px #000; }
+.budget-ui input[type=range]:focus-visible { outline: 2px solid #CF4607; outline-offset: 4px; }
+.budget-ticks { display: flex; justify-content: space-between; margin: 2px 0 20px; padding: 0 3px; font: 500 11px/1 var(--mono); letter-spacing: .02em; color: var(--g500); }
+.budget-ticks button { font: inherit; color: inherit; background: none; border: 0; padding: 4px 0; cursor: pointer; font-feature-settings: "tnum"; }
+.budget-ticks button:hover { color: #000; }
+.budget-ticks button.pub { color: #000; text-decoration: underline; text-underline-offset: 3px; }
+.budget-ticks button.on { color: #000; font-weight: 700; }
+.metric-bars { gap: 8px; }
+.metric-row { grid-template-columns: 150px 1fr 64px; }
+.metric-name { font-size: 13.5px; color: #000; }
+.metric-track { height: 20px; background: #fff; border-radius: 0; }
+.metric-fill { display: block; border-radius: 0; transition: width 200ms var(--ease); }
+.metric-value { font-weight: 500; font-feature-settings: "tnum"; }
+.budget-note { color: var(--g600); }
+.budget-note b { color: #000; font-weight: 500; }
+
+/* figure 4: six steps */
+.step-card { background: var(--g50); border: 0; border-radius: 2px; }
+.step-head { font-weight: 500; }
+.step-num { background: #000; color: #fff; font-weight: 500; width: 20px; height: 20px; }
+.step-card p { color: var(--g600); }
+
+/* figure 6: three teaching conditions */
+.teach-card { background: var(--g50); border: 1px solid transparent; border-radius: 2px; }
+.teach-card.good { background: #fff; border-color: #000; }
+.teach-card b { font-weight: 500; }
+.dot { width: 18px; height: 18px; border: 1.5px solid #C4281C; }
+.dot.on { background: var(--orange); }
+.teach-result { color: #C4281C; font-weight: 500; }
+.teach-card.good .teach-result { color: #000; }
+.teach-card p { color: var(--g600); }
+
+/* figure 7: the pipeline */
+.pipe-item { background: var(--g50); border: 0; border-radius: 2px; }
+.pipe-item::after { color: var(--g500); }
+.pipe-item b { font-weight: 500; }
+.pipe-item span { color: var(--g600); }
+.pipe-item:last-child { background: #000; color: #fff; }
+.pipe-item:last-child span { color: var(--g400); }
+
+/* figure 8: one run */
+.turn { border: 1px solid var(--g300); border-radius: 2px; background: #fff; }
+.turn .tn { color: #000; font-weight: 500; letter-spacing: .06em; }
+.turn pre { border-radius: 0; }
+.turn.done { background: #000; border-color: #000; }
+.turn.done .tn { color: #F98046; }
+.turn.done p { color: var(--g400); }
+
+/* figure 12 badges, moved out of the plot so they cover no data */
+.fig-badges { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
+.badge { font: 500 12px/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; padding: 8px 10px; border-radius: 2px; }
+.badge.dark { background: #000; color: #fff; }
+.badge.bad { background: #FCE6E3; color: #C4281C; }
+
+/* section 07 */
+.audit-grid { gap: 24px; margin: 28px 0; }
+.audit { background: none; border: 0; border-top: 1px solid #000; border-radius: 0; padding: 12px 0 0; }
+.audit .a-k { font: 500 12px/1.3 var(--mono); letter-spacing: .06em; color: var(--g600); }
+.audit b { font-weight: 300; font-size: 36px; line-height: 1.1; letter-spacing: -.02em; margin: 10px 0 8px; }
+.audit span { color: var(--g600); }
+.call { border-left: 2px solid #000; background: var(--g50); border-radius: 0; }
+.call p { color: var(--g700); }
+.call b { font-weight: 500; }
+.repo-map { border: 1px solid var(--g300); border-radius: 2px; }
+.repo-map div { border-top-color: var(--g200, #D9D7D0); }
+.repo-map div:nth-child(odd) { color: #000; background: var(--g50); }
+
+/* chart text */
+.chart-title { font-weight: 500; fill: #000; }
+.chart-muted, .chart-tick { fill: var(--g600); }
+.chart-lab { fill: #000; }
+
+@media screen {
+  /* hero numbers: hairline columns, light figures */
+  .hero .lead { max-width: 46em; }
+  .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; margin-top: 64px; max-width: none; }
+  .hero .stats { max-width: none; }
+  .stat, .hero .stat, .hero .stat:first-child { background: none; border: 0; border-top: 1px solid #fff; border-radius: 0; padding: 12px 0 0;
+                                               min-width: 0; max-width: none; }
+  .stat .k { display: block; font: 500 12px/1.3 var(--mono); letter-spacing: .06em; color: var(--g400); opacity: 1; margin: 0 0 18px; }
+  .stat b, .hero .stat:first-child b { font-weight: 300; font-size: 56px; line-height: 1; letter-spacing: -.035em; color: #fff; }
+  .stat span:last-child { font-size: 14px; line-height: 1.45; color: var(--g400); margin-top: 12px; }
+  .byline { margin-top: 56px; }
+}
+@media screen and (max-width: 900px) {
+  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 32px; }
+}
+@media screen and (max-width: 760px) {
+  .stat b, .hero .stat:first-child b { font-size: 40px; }
+  .metric-row { grid-template-columns: 112px 1fr 52px; }
+  .budget-ticks { font-size: 10px; }
+}
+@media print {
+  .budget-ticks { display: none; }
+  .stat b { color: #000 !important; }
+}
+@media print {
+  figure.problem { background: #000 !important; color: #fff !important; }
+  figure.problem figcaption { color: #A09E97 !important; }
+  figure.problem figcaption .fl, figure.problem figcaption b { color: #fff !important; }
+  .stats { display: grid !important; grid-template-columns: repeat(4, 1fr); gap: 5mm; margin-top: 6mm; }
+  .stat { background: none !important; border: 0 !important; border-top: .6pt solid #000 !important; border-radius: 0 !important; padding: 2mm 0 0 !important; min-width: 0 !important; }
+  .stat .k { color: #5B5A55 !important; opacity: 1 !important; font-size: 9px !important; }
+  .stat b { font-size: 26px !important; font-weight: 300 !important; }
+  .stat span:last-child { color: #3B3A37 !important; font-size: 11px !important; }
+  .readbar, .budget-ticks { display: none !important; }
+}
+@media screen and (max-width: 640px) {
+  /* a narrow column cannot justify without rivers: flush left on phones */
+  main p, main li, .hero .lead { text-align: left; hyphens: manual; -webkit-hyphens: manual; }
+}
+/* typesetting: fewer loose lines and lone last words; balanced headings */
+main p, main li, .hero .lead { text-wrap: pretty; }
+h1, h2, h3, .fig-title { text-wrap: balance; }
+</style>
+<style id="p2-canvas">
+/* round 3: ladder matrix, forecast table, pull quotes, near-miss list */
+blockquote.pull { margin: 30px 0; padding: 2px 0 2px 22px; border-left: 2px solid var(--orange, #F7611D); }
+blockquote.pull p { margin: 0; font-size: 22px; line-height: 1.4; font-weight: 300; letter-spacing: -.01em; color: #000; text-align: left; hyphens: manual; }
+blockquote.pull cite { display: block; margin-top: 10px; font: 500 12px/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; font-style: normal; color: var(--g600); }
+.ladder { font-size: 14px; line-height: 1.4; }
+.lad-row { display: grid; grid-template-columns: 168px repeat(6, 62px) minmax(0, 1fr); gap: 0 10px; align-items: center;
+           padding: 11px 0; border-top: 1px solid var(--g300); }
+.lad-row.lad-head { border-top: 0; padding-top: 0; align-items: end; font: 500 11px/1.25 var(--mono); letter-spacing: .04em; text-transform: uppercase; color: var(--g600); }
+.lad-head .lad-step { text-align: center; }
+.lad-head .short { display: none; }
+.lad-row.good { background: var(--g50); box-shadow: inset 2px 0 0 var(--orange, #F7611D); padding-left: 10px; margin-left: -10px; }
+.lad-model b { display: block; font-weight: 500; color: #000; }
+.lad-model span { display: block; font: 12px/1.3 var(--mono); color: var(--g600); margin-top: 2px; }
+.lad-cell { text-align: center; }
+.lad-note { color: var(--g700); font-size: 13.5px; text-align: left; }
+.mk { display: inline-block; width: 14px; height: 14px; border-radius: 50%; vertical-align: middle; box-sizing: border-box; }
+.mk.y { background: #000; }
+.mk.p { border: 1.5px solid #000; background: linear-gradient(90deg, #000 50%, transparent 50%); }
+.mk.n { border: 1.5px solid #C4281C; background: #FCE6E3; }
+.mk.x { width: 12px; height: 2px; border-radius: 0; background: var(--g300); }
+.lad-key { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 14px; font: 12px/1.4 var(--mono); color: var(--g600); }
+.lad-key .mk { margin-right: 6px; }
+.lad-key .lad-legend { display: none; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.fc { font-size: 14px; line-height: 1.45; }
+.fc-row { display: grid; grid-template-columns: 200px minmax(0, 1fr) minmax(0, 1fr) 118px; gap: 0 18px; padding: 11px 0; border-top: 1px solid var(--g300); align-items: start; }
+.fc-row.fc-head { border-top: 0; padding-top: 0; font: 500 11px/1.25 var(--mono); letter-spacing: .04em; text-transform: uppercase; color: var(--g600); }
+.fc-row.good { background: var(--g50); box-shadow: inset 2px 0 0 var(--orange, #F7611D); padding-left: 10px; margin-left: -10px; }
+.fc-who b { display: block; font-weight: 500; color: #000; }
+.fc-who span { display: block; font: 12px/1.3 var(--mono); color: var(--g600); margin-top: 2px; }
+.fc-row > div { text-align: left; color: var(--g700); }
+.fc-k { display: none; }
+.fc-v { display: inline-block; font: 500 11px/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; padding: 6px 8px; border-radius: 2px; white-space: nowrap; }
+.fc-v.ok { background: #000; color: #fff; }
+.fc-v.bad { background: #FCE6E3; color: #C4281C; }
+.nm-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; margin: 18px 0 0; }
+.nm-list div { border-top: 1px solid #000; padding-top: 10px; font-size: 13.5px; line-height: 1.4; color: var(--g700); }
+.nm-list b { display: block; font-weight: 300; font-size: 32px; line-height: 1.1; letter-spacing: -.02em; color: #000; margin: 6px 0 4px; }
+.nm-list .k { font: 500 12px/1.3 var(--mono); letter-spacing: .04em; color: #000; }
+.audit-grid.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media screen and (max-width: 900px) {
+  .lad-row { grid-template-columns: minmax(0, 1fr) repeat(6, 24px); gap: 4px 6px; }
+  .lad-row .lad-note { grid-column: 1 / -1; }
+  .lad-head .lad-note { display: none; }
+  .lad-head .full { display: none; }
+  .lad-head .short { display: inline; }
+  .lad-key .lad-legend { display: block; flex-basis: 100%; }
+  .fc-row { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; }
+  .fc-row.fc-head { display: none; }
+  .fc-row > div:nth-child(2), .fc-row > div:nth-child(3) { grid-column: 1 / -1; }
+  .fc-row > div:nth-child(4) { grid-row: 1; grid-column: 2; }
+  .fc-k { display: inline-block; width: 38px; font: 500 11px/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--g500); }
+  .audit-grid.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media screen and (max-width: 760px) {
+  .nm-list { grid-template-columns: 1fr; gap: 14px; }
+  .audit-grid.four { grid-template-columns: 1fr; }
+  blockquote.pull p { font-size: 19px; }
+}
+@media print {
+  .ladder, .fc, .nm-list, blockquote.pull { break-inside: avoid; }
+  .lad-row, .fc-row { padding: 1.6mm 0; }
+  .ladder, .fc { font-size: 10px; }
+  .lad-row { grid-template-columns: 28mm repeat(6, 12.5mm) minmax(0, 1fr); }
+  .lad-note, .fc-row > div { font-size: 9.5px; }
+  .fc-row { grid-template-columns: 32mm minmax(0, 1fr) minmax(0, 1fr) 25mm; gap: 0 3mm; }
+  .fc-v { font-size: 7.5px; padding: 4px 5px; }
+  .lad-model span, .fc-who span { font-size: 8px; }
+  .lad-row.lad-head { font-size: 7px; letter-spacing: 0; }
+  .lad-row { gap: 0 2mm; }
+  .mk.y, .mk.p, .fc-v.ok { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  blockquote.pull p { font-size: 15px; }
+}
+</style>
+<style id="tldr-chart">
+/* at-a-glance chart beside the summary; dark on screen, ink on paper */
+.tldr { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 0 56px; align-items: start; margin: 36px 0 0; }
+.tldr > .lead { margin-top: 0; }
+.tldr-chart { --hc-ink: #fff; --hc-muted: #A09E97; --hc-bar: #5B5A55; --hc-line: rgba(255,255,255,.18); --hc-ours: #F7611D;
+              border-top: 1px solid var(--hc-line); padding-top: 14px; }
+.tldr-chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.tldr-chart .t { fill: var(--hc-muted); font: 500 11px var(--mono); letter-spacing: .06em; }
+.tldr-chart .l { fill: var(--hc-ink); font: 400 13px var(--sans); }
+.tldr-chart .v { fill: var(--hc-ink); font: 500 12px var(--mono); font-feature-settings: "tnum"; }
+.tldr-chart .v.o { fill: var(--hc-ours); }
+.tldr-chart .m { fill: var(--hc-muted); font: 400 11.5px var(--sans); }
+.tldr-chart .bar { fill: var(--hc-bar); }
+.tldr-chart .bar.o { fill: var(--hc-ours); }
+.tldr-chart .bar.w { fill: var(--hc-ink); }
+.tldr-chart .ref { fill: none; stroke: var(--hc-muted); stroke-dasharray: 3 3; }
+.tldr-chart .x { stroke: var(--hc-muted); stroke-width: 1.5; }
+.tldr-chart .track { fill: var(--hc-line); }
+@media screen and (max-width: 1100px) {
+  .tldr { grid-template-columns: minmax(0, 1fr); }
+  .tldr-chart { margin-top: 36px; max-width: 520px; }
+}
+@media print {
+  .tldr { display: block; margin-top: 4mm; }
+  .tldr-chart { --hc-ink: #000; --hc-muted: #5B5A55; --hc-bar: #A09E97; --hc-line: rgba(0,0,0,.14);
+                max-width: 110mm; margin-top: 5mm; break-inside: avoid; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+</style>
+<style id="figure-compact">
+/* square charts sit in the text column at a height that matches the wide charts */
+figure.compact .scroll svg { display: block; max-width: 560px; margin: 0 auto; }
+@media screen and (max-width: 760px) {
+  figure.compact .scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 0 -16px; padding: 0 16px; }
+  figure.compact .scroll svg { min-width: 480px; }
+  figure.compact .scroll::after { content: "scroll →"; display: block; font: 11px var(--mono); color: var(--muted-ink); margin-top: 6px; }
+}
+@media print { figure.compact .scroll svg { max-width: 105mm !important; margin: 0 auto !important; } }
+</style>
+<style id="judges">
+/* the evaluation post: text tables, the case figure, numbered lists */
+.gt-wrap { overflow-x: auto; margin: 20px 0 28px; }
+table.gt { border-collapse: collapse; width: 100%; font-size: 14px; line-height: 1.45; }
+table.gt th { font: 500 11px/1.2 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--g600); text-align: left; padding: 0 12px 8px 0; border-bottom: 1px solid #000; }
+table.gt td { padding: 9px 12px 9px 0; border-top: 1px solid var(--g100); vertical-align: top; text-align: left; hyphens: none; }
+table.gt tr:first-child td { border-top: 0; }
+table.gt td:first-child { font-weight: 500; color: #000; width: 26%; }
+ol.gt-list { padding-left: 1.3em; } ol.gt-list li { margin: .55em 0; }
+.cg { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 14px 0; }
+.cg-c { background: var(--g50); padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; font-size: 13.5px; line-height: 1.4; text-align: left; }
+.cg-c b { font-weight: 600; font-size: 14px; }
+.cg-c .trap { border-left: 2px solid var(--orange); padding-left: 8px; color: #000; }
+.cg-g { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 12px 0; }
+.cg-g i { display: block; font: 500 11px/1.2 var(--mono); letter-spacing: .06em; text-transform: uppercase; font-style: normal; color: var(--g600); border-top: 1px solid #000; padding-top: 8px; margin-bottom: 6px; }
+.cg-g p { margin: 0; font-size: 13.5px; line-height: 1.45; text-align: left; hyphens: none; }
+.cg-r { border-top: 1px solid #000; padding-top: 10px; margin-top: 6px; font-size: 14px; text-align: left; }
+.cg-r .bad { color: var(--rose); margin-right: 8px; font-family: var(--mono); }
+.findings ol.rules { margin: 0; padding-left: 1.4em; } .findings ol.rules li { margin: .4em 0; }
+.cg-c .miss { color: var(--rose); text-decoration: underline; text-decoration-color: var(--rose); text-underline-offset: 3px; }
+ul.ck { list-style: none; margin: 0; padding: 0; font-size: 13.5px; line-height: 1.45; text-align: left; }
+ul.ck li { position: relative; padding-left: 20px; margin: 0 0 3px; }
+ul.ck li::before { content: "✓"; position: absolute; left: 0; color: var(--g600); font-family: var(--mono); }
+ul.ck li.no { color: var(--rose); font-weight: 500; }
+ul.ck li.no::before { content: "✗"; color: var(--rose); }
+table.gt td.num { font-family: var(--mono); font-size: 12px; color: var(--g600); white-space: nowrap; width: 3em; }
+table.gt.faults td:first-child { font-weight: 400; color: var(--g600); }
+table.gt.faults td:first-child b { color: #000; font-weight: 600; display: block; }
+table.gt.tri td:not(:first-child), table.gt.tri th:not(:first-child) { text-align: center; width: 13%; }
+table.gt.tri td:not(:first-child) { font-size: 15px; }
+table.gt.tri td[aria-label="yes"] { color: #000; } table.gt.tri td[aria-label="no"] { color: var(--g400, #A09E97); }
+table.gt.tri tr.look td { color: var(--g600); border-bottom: 1px solid #000; }
+table.gt.tri tr.look td:first-child span { display: block; font: 500 10.5px/1.3 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--g600); margin-top: 2px; }
+table.gt.jobs td:nth-child(2), table.gt.jobs td:nth-child(3) { white-space: nowrap; width: 12%; }
+@media screen and (max-width: 900px) { .cg { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cg-g { grid-template-columns: 1fr; } }
+@media screen and (max-width: 560px) {
+  .cg { grid-template-columns: 1fr; }
+  table.gt thead { display: none; }
+  table.gt tr { display: block; border-top: 1px solid var(--g100); padding: 8px 0; }
+  table.gt td { display: block; border: 0; padding: 2px 0; width: auto !important; }
+  table.gt td[data-l]::before { content: attr(data-l) " · "; font: 500 10.5px/1.6 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--g600); }
+  table.gt.tri thead { display: table-header-group; } table.gt.tri tr { display: table-row; } table.gt.tri td { display: table-cell; padding: 8px 6px 8px 0; border-top: 1px solid var(--g100); }
+  table.gt.tri td[data-l]::before { content: none; }
+}
+@media print { ul.ck { font-size: 8.5pt; } .cg { grid-template-columns: repeat(4, 1fr); gap: 3mm; } .cg-g { grid-template-columns: repeat(3, 1fr); gap: 3mm; } table.gt { font-size: 9pt; } .cg-c, .cg-g p, .cg-r { font-size: 8.5pt; } }
+</style>
+
+<style id="interact">
+/* interactive figures: added by script, hidden in print */
+.ix-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 10px 0 0; font: 500 11px/1.4 var(--mono); letter-spacing: .04em; color: var(--g600); text-transform: uppercase; }
+.ix-bar .ix-hint::before { content: "↳ "; color: var(--orange); }
+.ix-btn { font: 500 11px/1 var(--mono); letter-spacing: .05em; text-transform: uppercase; background: #fff; color: #000; border: 1px solid #000; border-radius: 2px; padding: 6px 10px; cursor: pointer; transition: background .15s, color .15s; }
+.ix-btn:hover { background: #000; color: #fff; }
+.ix-btn:focus-visible, [data-ix]:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
+svg [data-ix] { cursor: pointer; transition: opacity .15s, fill .2s; }
+svg [data-ix]:hover { opacity: .72; }
+#f2-bar, #f4-b1, #f4-b3, #f4-b5 { transition: width .35s ease; }
+#figure-3 ul.ck li { cursor: pointer; border-radius: 2px; transition: background .15s, color .15s; }
+#figure-3 ul.ck li:hover, #figure-3 ul.ck li.on { background: rgba(247, 97, 29, .10); }
+.cg-c [data-k] { transition: background .15s, box-shadow .15s; border-radius: 2px; }
+.cg-c [data-k].hl { background: rgba(247, 97, 29, .14); box-shadow: 0 0 0 3px rgba(247, 97, 29, .14); }
+.cg-r .ok { color: #000; margin-right: 8px; font-family: var(--mono); }
+.yn { display: inline-flex; gap: 0; margin-left: 10px; vertical-align: 1px; }
+.yn button { font: 500 10.5px/1 var(--mono); letter-spacing: .05em; text-transform: uppercase; background: #fff; color: var(--g600); border: 1px solid var(--g200, #D9D7D0); padding: 4px 8px; cursor: pointer; transition: background .15s, color .15s; }
+.yn button + button { border-left: 0; }
+.yn button:first-child { border-radius: 2px 0 0 2px; } .yn button:last-child { border-radius: 0 2px 2px 0; }
+.yn button[aria-pressed="true"] { background: #000; color: #fff; border-color: #000; }
+#where-q li { text-align: left; hyphens: none; }
+#where-res { margin: 6px 0 24px; padding: 14px 16px; background: var(--g50); border-left: 2px solid #000; font-size: 15px; line-height: 1.5; text-align: left; }
+#where-res b { font-weight: 600; } #where-res .k { display: block; font: 500 11px/1.4 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--g600); margin-bottom: 4px; }
+#where-res.done { border-left-color: var(--orange); }
+@media print { .ix-bar, .yn, #where-res { display: none !important; } }
+</style>
+<style id="router">
+.draft-note { margin-top: 0; } .draft-note p { font-size: 14px; }
+table.gt.swaps td { vertical-align: middle; padding-top: 7px; padding-bottom: 7px; }
+table.gt.swaps td:first-child { width: 24%; }
+table.gt.swaps .mdl { display: block; font-weight: 400; color: var(--g600); font-size: 13px; }
+table.gt.swaps td.num { text-align: right; font-family: var(--mono); font-size: 12.5px; white-space: nowrap; }
+table.gt.swaps th:nth-child(2), table.gt.swaps th:nth-child(7) { text-align: right; }
+table.gt.swaps td.eff { white-space: nowrap; } table.gt.swaps td.eff svg { vertical-align: middle; }
+table.gt.swaps .ev { font-family: var(--mono); font-size: 12px; margin-left: 6px; color: var(--g600); }
+table.gt.swaps td.vd { font: 500 11px var(--mono); text-transform: uppercase; letter-spacing: .05em; }
+table.gt.swaps td.vd.harmful { color: #C4281C; } table.gt.swaps td.vd.unclear { color: var(--g600); }
+table.gt.swaps td.c, table.gt.swaps th:nth-child(5), table.gt.swaps th:nth-child(6) { text-align: center; }
+table.gt.swaps .pm { font: 500 11px var(--mono); text-transform: uppercase; } table.gt.swaps .pm.no { color: var(--g400, #A09E97); }
+table.gt.swaps .pm.bad, table.gt.swaps td.bad { color: #fff; background: #C4281C; padding: 2px 6px; border-radius: 2px; }
+table.gt.swaps tr.grp td { font: 500 11px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--g600); padding-top: 16px; border-top: 0; }
+table.gt.swaps tr.hide { display: none; }
+.ix-filter, .cx-ctl { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin: 14px 0 0; }
+.ix-filter[hidden], .cx-ctl[hidden] { display: none; }
+.ix-fl, .cx-gl { font: 500 11px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--g600); margin-right: 2px; }
+.ix-filter button, .cx-g button { font: 500 11px/1 var(--mono); letter-spacing: .05em; text-transform: uppercase; background: #fff; color: var(--g600); border: 1px solid #D9D7D0; padding: 6px 10px; cursor: pointer; border-radius: 2px; transition: background .15s, color .15s; }
+.ix-filter button[aria-pressed="true"], .cx-g button[aria-pressed="true"] { background: #000; color: #fff; border-color: #000; }
+.cx-g { display: inline-flex; align-items: center; gap: 4px; }
+.cx { margin: 14px 0 4px; }
+.cx-p { display: none; } .cx-p.on { display: block; animation: cxin .25s ease; }
+@keyframes cxin { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+.cx-r { display: grid; grid-template-columns: minmax(0, 260px) minmax(0, 1fr) 64px; gap: 14px; align-items: center; padding: 5px 0; font-size: 13.5px; border-top: 1px solid var(--g100); text-align: left; }
+.cx-t { height: 14px; background: #E8E6E0; position: relative; } .cx-t i { display: block; height: 100%; background: #7B7973; transition: width .35s ease; }
+.cx-r.ours .cx-t i { background: #F7611D; } .cx-r.ours .cx-l { font-weight: 600; }
+.cx-r.unc .cx-t i { background: repeating-linear-gradient(45deg, #C4281C 0 4px, #E8E6E0 4px 7px); }
+.cx-v { font: 500 12.5px var(--mono); text-align: right; } .cx-r.na { color: var(--g400, #A09E97); }
+.cx-w { display: inline-block; font: 500 10px var(--mono); letter-spacing: .04em; text-transform: uppercase; color: #C4281C; margin-left: 4px; }
+@media screen and (max-width: 560px) {
+  .cx-r { grid-template-columns: 1fr 52px; } .cx-t { grid-column: 1 / -1; order: 3; }
+  table.gt.swaps tr.grp { display: block; }
+  table.gt.swaps td.c, table.gt.swaps td.num { text-align: left; }
+  table.gt.swaps td[data-l] { display: inline-block; margin-right: 14px; }
+  table.gt.swaps td.eff { display: block; } table.gt.swaps td.eff svg { width: 140px; }
+}
+@media print { .ix-filter, .cx-ctl, .draft-note { display: none !important; } .cx-p { display: block; } .cx-p:not(.on) { display: none; } table.gt.swaps tr.hide { display: table-row; } }
+</style>
+<style id="review-2026-11-30">
+/* Figure 1 as HTML: three columns on screens, stacked steps on phones */
+.fk { display: grid; gap: 26px; }
+.fk-h { display: flex; justify-content: space-between; align-items: baseline; gap: 6px 18px; flex-wrap: wrap; margin: 0 0 10px; }
+.fk-t { font-weight: 600; font-size: 14.5px; color: #000; }
+.fk-v { font: 600 13px var(--sans); color: #1C1C1C; } .fk-v.bad { color: #C4281C; }
+.fk-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; }
+.fk-s { position: relative; background: #F3F2EE; padding: 10px 12px 11px; font-size: 13.5px; line-height: 1.4; color: #1C1C1C; text-align: left; }
+.fk-s + .fk-s::before { content: ""; position: absolute; left: -22px; top: 50%; width: 22px; border-top: 1px solid #A09E97; }
+.fk-k { display: block; font: 600 11px/1.3 var(--mono); letter-spacing: .04em; color: #1C1C1C; margin-bottom: 3px; }
+.fk-s.cand { box-shadow: inset 0 0 0 1.5px #F7611D; }
+.fk-s.fail { box-shadow: inset 0 0 0 1.5px #C4281C; }
+.fk-s.log { background: #fff; outline: 1px dashed #A09E97; outline-offset: -1px; color: #7B7973; }
+.fk-key { margin: 0; font-size: 12.5px; color: var(--g600); text-align: left; }
+@media screen and (max-width: 640px) {
+  .fk-steps { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .fk-s + .fk-s::before { left: 22px; top: -12px; width: 0; height: 12px; border-top: 0; border-left: 1px solid #A09E97; }
+}
+
+/* Figures 3, 4 and 6: bar groups built on the .cx rows of Figure 5 */
+.ad, .mg { margin: 8px 0 4px; }
+.ad-g + .ad-g { margin-top: 26px; }
+.ad-h { margin: 0 0 8px; text-align: left; }
+.ad-h b { display: block; font-size: 14.5px; font-weight: 600; color: #000; }
+.ad-h span { display: block; font-size: 13px; color: var(--g600); margin-top: 2px; }
+.cx-r.over .cx-t i { background: #C4281C; }
+.cx-r.dflt .cx-t i { background: #1C1C1C; } .cx-r.dflt .cx-l { font-weight: 600; }
+.mg .cx-r { grid-template-columns: minmax(0, 220px) minmax(0, 1fr) 104px; }
+.cx-t .tg { position: absolute; top: -4px; bottom: -4px; width: 0; border-left: 1.5px dashed #F7611D; }
+.mg-k { margin: 0 0 8px; font: 500 12px var(--mono); color: #F7611D; text-align: left; }
+.tgk { display: inline-block; width: 0; height: 12px; border-left: 1.5px dashed #F7611D; margin-right: 8px; vertical-align: -2px; }
+
+/* Figure 6: intervals plus deploy rate */
+.ss { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 24px 48px; align-items: start; margin-top: 6px; }
+.ss-ci { position: relative; }
+.ss-r { display: grid; grid-template-columns: minmax(0, 190px) minmax(0, 1fr) 56px; gap: 12px; align-items: center; padding: 7px 0; border-top: 1px solid var(--g100); font-size: 13.5px; text-align: left; }
+.ss-l small { display: block; font-size: 12px; color: var(--g600); }
+.ss-r.ours .ss-l { font-weight: 600; }
+.ss-t { position: relative; height: 18px; }
+.ss-t i { position: absolute; top: 8px; height: 2px; background: #1C1C1C; }
+.ss-t b { position: absolute; top: 4px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: #1C1C1C; }
+.ss-r.ours .ss-t i, .ss-r.ours .ss-t b { background: #F7611D; }
+.ss-v { font: 500 12.5px var(--mono); text-align: right; }
+.ss-ax { position: relative; height: 18px; margin: 0 68px 0 202px; font: 500 11px var(--mono); color: var(--g600); border-top: 1px solid #000; }
+.ss-ax span { position: absolute; top: 4px; transform: translateX(-50%); white-space: nowrap; }
+.ss-ax span:first-child { transform: none; } .ss-ax span:last-child { transform: translateX(-100%); }
+.ss-ax span.o { color: #F7611D; }
+.ss-t s { position: absolute; top: -8px; bottom: -8px; width: 0; text-decoration: none; }
+.ss-t s.z { border-left: 1px solid rgba(0,0,0,.35); }
+.ss-t s.m { border-left: 1.5px dashed #F7611D; }
+.ss-ci > .ss-r:first-child { border-top: 0; }
+.ss-dep .cx-r { grid-template-columns: minmax(0, 90px) minmax(0, 1fr) 48px; }
+@media screen and (max-width: 900px) {
+  .ss { grid-template-columns: minmax(0, 1fr); }
+}
+@media screen and (max-width: 560px) {
+  .ss-r { grid-template-columns: minmax(0, 1fr) 56px; row-gap: 4px; }
+  .ss-t { grid-column: 1 / -1; order: 3; }
+  .ss-ax { margin: 0; }
+}
+@media print {
+  .ss { grid-template-columns: minmax(0, 1fr); gap: 5mm; }
+  .ss-dep { max-width: 110mm; }
+}
+
+/* Figure 7: step-by-model matrix */
+table.gt.sp td, table.gt.sp th { text-align: center; vertical-align: middle; }
+table.gt.sp td:first-child, table.gt.sp th:first-child { text-align: left; width: 24%; }
+table.gt.sp td b { display: block; font: 500 13.5px var(--mono); }
+table.gt.sp td span { display: block; font: 400 11.5px var(--mono); color: var(--g600); margin-top: 1px; }
+table.gt.sp td.h { background: #FBE9E7; } table.gt.sp td.h b { color: #C4281C; }
+table.gt.sp td.u b { color: #7B7973; }
+table.gt.sp td.dep { box-shadow: inset 0 0 0 2px #F7611D; }
+table.gt.sp td { border: 2px solid #fff; border-top: 1px solid var(--g100); }
+table.gt.sp tr.tot td { border-top: 1px solid #000; font-weight: 600; }
+table.gt.sp tr.tot td[colspan] { font: 400 12.5px var(--sans); color: var(--g600); }
+.sp-keys { display: block; margin-top: 6px; } .sp-key { white-space: nowrap; margin-right: 14px; font-size: 13px; }
+.sp-key i { display: inline-block; width: 12px; height: 12px; vertical-align: -1px; margin-right: 5px; }
+.sp-key i.h { background: #FBE9E7; outline: 1px solid #C4281C; } .sp-key i.u { background: #fff; outline: 1px solid #7B7973; } .sp-key i.s { background: #fff; outline: 1px solid #1C1C1C; }
+.sp-key i.d { background: #fff; box-shadow: inset 0 0 0 2px #F7611D; }
+@media screen and (max-width: 560px) {
+  table.gt.sp thead { display: table-header-group; } table.gt.sp tr { display: table-row; padding: 0; }
+  table.gt.sp td { display: table-cell; padding: 7px 4px; } table.gt.sp td:first-child { font-size: 13px; }
+  table.gt.sp th { font-size: 10px; padding: 0 4px 8px; }
+  table.gt.sp td b { font-size: 12.5px; }
+}
+
+/* Figure 2: a readable effect scale, red reserved for gate errors, compact rows on phones */
+table.gt.swaps th.eff-h svg { display: block; margin-top: 6px; overflow: visible; }
+table.gt.swaps th.eff-h text { font: 500 9.5px var(--mono); fill: var(--g600); letter-spacing: 0; text-transform: none; }
+table.gt.swaps th.eff-h text.o { fill: #F7611D; }
+table.gt.swaps td.vd, table.gt.swaps td.vd.harmful, table.gt.swaps td.vd.unclear { color: #1C1C1C; white-space: nowrap; }
+table.gt.swaps td.vd::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: 0; background: #1C1C1C; }
+table.gt.swaps td.vd.harmful::before { background: #C4281C; } table.gt.swaps td.vd.unclear::before { background: #7B7973; }
+table.gt.swaps td.vd.unclear { color: var(--g600); }
+@media screen and (max-width: 560px) {
+  table.gt.swaps tr:not(.grp) { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; padding: 10px 0; }
+  table.gt.swaps td { padding: 0; }
+  table.gt.swaps td:first-child { flex: 1 0 100%; }
+  table.gt.swaps td:first-child .mdl { display: inline; margin-left: 8px; }
+  table.gt.swaps td { order: 2; } table.gt.swaps td:first-child { order: 0; }
+  table.gt.swaps td.eff { order: 1; flex: 1 0 100%; display: flex; align-items: center; }
+  table.gt.swaps td.eff::before { display: none; }
+  table.gt.swaps td.eff svg { width: 200px; }
+  table.gt.swaps td[data-l] { margin-right: 0; }
+  table.gt.swaps td.vd { display: inline-block; font-size: 10.5px; }
+}
+
+/* Table citations: the margin note cannot sit inside a table cell on wide screens */
+@media screen and (min-width: 1181px) { table.gt .note { display: none; } }
+
+/* Section heads: the number sits on the heading line instead of a row of its own */
+@media screen {
+  main h2 .n { display: inline-block; vertical-align: .9em; margin: 0 16px 0 0; }
+}
+
+/* Lists in a narrow column: flush left, so justification leaves no rivers */
+@media screen { main ul li, main ol.gt-list li, main ol.rules li { text-align: left; hyphens: manual; -webkit-hyphens: manual; } }
+
+/* Contents fold on phones */
+.toc-btn { font: 500 11px/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--g600); background: none; border: 1px solid #D9D7D0; border-radius: 2px; padding: 5px 9px; cursor: pointer; }
+@media screen and (max-width: 760px) { nav.toc.fold ol { display: none; } }
+@media print { .toc-btn { display: none !important; } }
+
+/* Hero on phones: the numbers come before the side chart */
+@media screen and (max-width: 760px) {
+  .hero-in { display: flex; flex-direction: column; padding-top: 40px; }
+  .hero .tldr { display: contents; }
+  .hero-in > .kicker { order: 1; } .hero-in > h1 { order: 2; } .hero .tldr > .lead { order: 3; margin-top: 24px; font-size: 17px; line-height: 1.55; }
+  .hero-in > .stats { order: 4; margin-top: 36px; } .hero .tldr-chart { order: 5; margin-top: 40px; } .hero-in > .byline { order: 6; }
+}
+</style>
+<style id="figures-2026-11-30b">
+/* agents as steps */
+.ag { display: grid; gap: 18px; margin-top: 4px; }
+.ag-r { border-top: 1px solid var(--g100); padding-top: 12px; }
+.ag-h { margin: 0 0 10px; display: flex; gap: 12px; align-items: baseline; text-align: left; }
+.ag-h b { font-size: 14.5px; font-weight: 600; color: #000; } .ag-h span { font: 500 11px var(--mono); color: var(--g600); text-transform: uppercase; letter-spacing: .06em; }
+.ag-flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; }
+.ag-g { position: relative; display: flex; flex-wrap: wrap; gap: 6px; padding: 16px 8px 8px; border: 1px dashed #C2C0B9; }
+.ag-gl { position: absolute; top: 3px; left: 8px; font: 500 10px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--g500); }
+.ag-s { display: flex; flex-direction: column; justify-content: center; background: #F3F2EE; padding: 8px 11px; font-size: 13.5px; font-weight: 500; color: #000; line-height: 1.3; text-align: left; }
+.ag-s small { font-size: 12px; font-weight: 400; color: var(--g600); }
+.ag-s.out { background: #000; color: #fff; } .ag-s.out small { color: #C2C0B9; }
+.ag-a { align-self: center; color: var(--g500); font-size: 16px; }
+.ag-n { align-self: center; font-size: 12.5px; color: var(--g600); margin-left: 6px; }
+@media screen and (max-width: 640px) { .ag-flow { flex-direction: column; align-items: flex-start; gap: 4px; } .ag-a { transform: rotate(90deg); margin-left: 14px; } .ag-n { margin: 4px 0 0; } }
+@media print { .ag-s.out { background: #000 !important; color: #fff !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+
+/* checks against the truth */
+.ck { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px 28px; margin-top: 6px; }
+.ck-p svg { display: block; width: 100%; height: auto; overflow: visible; }
+.ck-n { margin: 6px 0 0; font-size: 13px; line-height: 1.45; color: var(--g700); text-align: left; }
+.ck-k { white-space: nowrap; margin-right: 12px; } .ck-k i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin: 0 5px 0 6px; vertical-align: 0; }
+@media screen and (max-width: 760px) { .ck { grid-template-columns: minmax(0, 1fr); } .ck-p svg { max-width: 380px; } }
+@media print { .ck { grid-template-columns: repeat(3, 1fr); gap: 4mm; } .ck-n { font-size: 8.5pt; } }
+
+/* specialists one step at a time */
+.sq { margin-top: 6px; }
+.sq-r { display: grid; grid-template-columns: minmax(0, 210px) minmax(0, 1fr) 52px 70px 104px; gap: 14px; align-items: center; padding: 7px 0; border-top: 1px solid var(--g100); font-size: 13.5px; text-align: left; }
+.sq-hd { font: 500 11px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--g600); border-top: 0; padding-bottom: 4px; }
+.sq-r .cx-t i { background: #7B7973; }
+.sq-c, .sq-e { font: 500 12.5px var(--mono); text-align: right; }
+.sq-g { font: 500 10.5px var(--mono); letter-spacing: .05em; text-transform: uppercase; color: var(--g600); }
+.sq-r.ref .cx-t i { background: #1C1C1C; }
+.sq-r.dep { box-shadow: -10px 0 0 -7px #F7611D; } .sq-r.dep .cx-t i { background: #F7611D; } .sq-r.dep .sq-l, .sq-r.dep .sq-g { font-weight: 600; color: #000; }
+.sq-r.stop .sq-e, .sq-r.stop .sq-g { color: #C4281C; font-weight: 600; } .sq-r.stop .cx-t i { background: repeating-linear-gradient(45deg, #C4281C 0 4px, #E8E6E0 4px 7px); }
+@media screen and (max-width: 640px) {
+  .sq-r { grid-template-columns: minmax(0, 1fr) 52px 64px; row-gap: 5px; }
+  .sq-r .cx-t { grid-column: 1 / -1; order: 4; } .sq-g { grid-column: 1 / -1; order: 5; } .sq-g:empty { display: none; }
+  .sq-hd > span:nth-child(2), .sq-hd .sq-g { display: none; }
+}
+
+/* harness bug table */
+table.gt.hx td.hb { white-space: nowrap; } table.gt.hx td.hb .cx-t { display: inline-block; width: 120px; height: 12px; vertical-align: middle; margin-right: 10px; }
+table.gt.hx td.hb .cx-t i { background: #1C1C1C; } table.gt.hx td.hb b { font: 500 12.5px var(--mono); }
+table.gt.hx tr.bad td.hb .cx-t i { background: #C4281C; } table.gt.hx tr.bad td:last-child { color: #C4281C; font-weight: 600; }
+table.gt.hx td.num { text-align: right; } table.gt.hx th:nth-child(3), table.gt.hx th:nth-child(4) { text-align: right; }
+table.gt.hx .mdl { display: block; font-weight: 400; color: var(--g600); font-size: 13px; }
+@media screen and (max-width: 560px) { table.gt.hx td.num { text-align: left; } }
+</style>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Train a 0.8B model, improve a 27B one", "description": "We ran reinforcement learning on a 0.8B model, measured how it changed the model's next-token scores, and passed that change to a 27B model without labels. The 27B went from 75.3% to 79.4% on 360 reasoning problems. Copying the small model outright cost it 22.5 points.", "datePublished": "2026-12-17", "author": {"@type": "Organization", "name": "Dyalect Research"}, "url": "https://dyalect-ai.github.io/blog/weak-to-strong-rl-amplification/", "image": "https://dyalect-ai.github.io/blog/weak-to-strong-rl-amplification/og.jpg"}</script>
+<style id="byline-pdf">
+.byline .pdf { float: right; margin: -6px 0 0 16px; padding: 6px 10px; border: 1px solid #fff; border-radius: 2px; color: #fff; text-decoration: none;
+               letter-spacing: .06em; transition: background 120ms var(--ease), color 120ms var(--ease); }
+.byline .pdf:hover { background: #fff; color: #000; border-color: #fff; }
+@media screen and (max-width: 760px) { .byline .pdf { float: none; display: block; width: max-content; margin: 14px 0 0; } }
+@media print { .byline .pdf { display: none !important; } }
+</style>
+<style id="w2s">
+.w-k { display: block; margin: 0; font: 500 12px/1.4 var(--mono); letter-spacing: .04em; text-transform: uppercase; color: var(--g600); text-align: left; }
+.w-flow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; margin: 16px 0 24px; }
+.w-step { position: relative; background: #F3F2EE; padding: 16px 18px 18px; font-size: 14.5px; line-height: 1.5; text-align: left; color: #3A3935; }
+.w-step b { display: block; margin: 6px 0 4px; font-size: 16.5px; line-height: 1.3; font-weight: 600; color: #000; }
+.w-step + .w-step::before { content: "→"; position: absolute; left: -28px; width: 28px; text-align: center; top: calc(50% - 12px); color: #5B5A55; font: 500 16px/24px var(--mono); }
+.w-step.mid { box-shadow: inset 0 0 0 2px #F7611D; } .w-step.out { background: #000; color: #D9D7D0; } .w-step.out b { color: #fff; } .w-step.out .w-k { color: #C2C0B9; }
+.w-eq { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; }
+.w-eq > div { border-top: 2px solid #F7611D; padding-top: 12px; } .w-eq > div.bad { border-top-color: #C4281C; }
+.w-eq p { margin: 4px 0 0; font-size: 17px; line-height: 1.45; color: #1C1C1C; text-align: left; } .w-eq p b { font-weight: 600; color: #000; } .w-eq p b.o { color: #C94A0F; }
+#main .cx-r { font-size: 14.5px; padding: 7px 0; grid-template-columns: minmax(0, 220px) minmax(0, 1fr) 64px; } #main .cx-t { height: 16px; } #main .cx-v { font-size: 14px; }
+#main .ad-h b { font-size: 16px; } #main .fig-sub { font-size: 14px; }
+.cx-r.over .cx-t i { background: #C4281C; } .cx-r.dflt .cx-t i { background: #1C1C1C; } .cx-r.dflt .cx-l { font-weight: 400; }
+.w-wls { margin-top: 12px; }
+.w-wl { display: grid; grid-template-columns: 190px minmax(0, 1fr) 92px; gap: 20px; padding: 14px 0; border-top: 1px solid var(--g100); align-items: start; text-align: left; }
+.w-wl.tot { border-top: 1px solid #000; }
+.w-wn b, .w-wp b { display: block; font-size: 15.5px; font-weight: 600; color: #000; } .w-wn span, .w-wp span { font-size: 13.5px; color: var(--g600); }
+.w-wp { text-align: right; } .w-wp b { font-family: var(--mono); }
+.w-wb > div { display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 10px; align-items: start; } .w-wb > div + div { margin-top: 6px; }
+.w-wk, .w-ws { font-size: 14px; line-height: 16px; color: #1C1C1C; } .w-ws { grid-column: 1 / -1; font-size: 15px; line-height: 22px; }
+.w-sq { display: flex; flex-wrap: wrap; gap: 3px; padding-top: 1px; } .w-sq i { width: 13px; height: 13px; background: #F7611D; } .w-sq.lost i { background: #1C1C1C; }
+.w-db { display: grid; grid-template-columns: 170px minmax(0, 1fr) 132px; gap: 18px; align-items: center; padding: 9px 0; border-top: 1px solid var(--g100); font-size: 14.5px; text-align: left; }
+.w-dt { position: relative; height: 18px; } .w-dt s { position: absolute; top: -9px; bottom: -9px; border-left: 1px solid rgba(0,0,0,.10); } .w-dt s.z { border-left-color: #5B5A55; }
+.w-dt i { position: absolute; top: 8px; height: 3px; background: currentColor; }
+.w-dt b { position: absolute; top: 3px; width: 13px; height: 13px; margin-left: -6.5px; } .w-dt b, .w-dk b { box-sizing: border-box; border-radius: 50%; border: 2.5px solid currentColor; background: currentColor; } .w-dt b.h, .w-dk b.h { background: #fff; }
+.w-db.v { color: #C4281C; } .w-db.o { color: #F7611D; } .w-dl, .w-dv { color: #1C1C1C; } .w-dv { font: 500 13.5px var(--mono); text-align: right; white-space: nowrap; }
+.w-db.ax { border-top: 0; padding: 2px 0 0; } .w-db.ax .w-dt span { position: absolute; transform: translateX(-50%); font: 500 12.5px var(--mono); color: var(--g600); }
+.w-dk { display: flex; gap: 22px; margin: 12px 0 14px; font-size: 14px; color: #1C1C1C; text-align: left; } .w-dk b { display: inline-block; width: 13px; height: 13px; margin-right: 7px; vertical-align: -1.5px; }
+.w-tks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 48px; margin: 18px 0 6px; } .w-tks .w-k { margin-bottom: 8px; }
+.w-tk { display: grid; grid-template-columns: 116px minmax(0, 1fr) 52px; gap: 12px; align-items: center; padding: 7px 0; border-top: 1px solid var(--g100); font-size: 15px; text-align: left; }
+.w-tw { color: #000; white-space: nowrap; } .w-tt { height: 15px; } .w-tt i { display: block; height: 100%; background: #1C1C1C; } .w-tk.up .w-tt i { background: #F7611D; } .w-tv { font: 500 13.5px var(--mono); text-align: right; }
+table.gt.w-hy, table.gt.w-all, table.gt.w-set { font-size: 14.5px; } table.gt.w-hy td:first-child { width: 37%; } table.gt.w-hy td { color: #1C1C1C; } table.gt.w-hy td.bad { color: #C4281C; font-weight: 600; }
+table.gt.w-all td:not(:first-child), table.gt.w-all th:not(:first-child) { text-align: right; } table.gt.w-all td:not(:first-child) { font-family: var(--mono); font-size: 13.5px; color: #1C1C1C; }
+table.gt.w-all { table-layout: fixed; } table.gt.w-all th:first-child { width: 31%; } table.gt.w-all th { vertical-align: bottom; } table.gt.w-all td.av { font-weight: 600; } table.gt.w-all tr.ours td { background: #FEF0E8; } table.gt.w-all tr.ours td:first-child { font-weight: 600; } table.gt.w-all tr.over td { color: #C4281C; }
+svg.w-m { display: none; }
+@media screen and (max-width: 760px) {
+  .w-flow, .w-eq, .w-tks { grid-template-columns: minmax(0, 1fr); } .w-step + .w-step::before { content: "↓"; left: 0; width: 100%; top: -26px; }
+  .w-wl { grid-template-columns: minmax(0, 1fr) auto; gap: 10px 14px; } .w-wb { grid-column: 1 / -1; order: 3; } .w-sq i { width: 11px; height: 11px; }
+  #main .cx-r { grid-template-columns: minmax(0, 1fr) 60px; row-gap: 5px; }
+  .w-db { grid-template-columns: minmax(0, 1fr) auto; row-gap: 8px; } .w-dt { grid-column: 1 / -1; order: 3; } .w-dt s { top: -2px; } .w-db.ax .w-dl, .w-db.ax .w-dv { display: none; }
+  svg.w-d { display: none; } svg.w-m { display: block; }
+}
+@media screen and (max-width: 560px) {
+  table.gt.w-all tr { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 4px 12px; padding: 12px 0; } table.gt.w-all td:first-child { grid-column: 1 / -1; font-weight: 600; } table.gt.w-all td:not(:first-child) { text-align: left; }
+  table.gt.w-all td[data-l]::before { display: block; content: attr(data-l); line-height: 1.3; } table.gt.w-all tr.ours { background: #FEF0E8; box-shadow: 0 0 0 8px #FEF0E8; }
+}
+@media print { .w-flow { gap: 7mm; } .w-sq i { width: 2.4mm; height: 2.4mm; } .w-wl, .w-db, .w-tk { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="hero" id="top" data-theme="dark">
+<nav class="top"><div class="wrap"><a class="brand" href="../" aria-label="Dyalect home"><svg viewBox="0 0 32 32" class="mark" aria-hidden="true"><rect x="2.6" y="2.6" width="26.8" height="26.8" rx="3" fill="none" stroke="currentColor" stroke-width="2.4"/><rect x="16.4" y="7" width="8.6" height="8.6" fill="currentColor"/></svg><span class="word">dyalect</span></a><div class="tabs"><a href="../"><span class="n">01</span>Home</a><a href="../posts/" class="on"><span class="n">02</span>Blog</a></div></div></nav>
+<div class="hero-in">
+<div class="kicker"><span class="n">Post-training</span>Weak-to-strong reinforcement learning</div>
+<h1>Train a 0.8B model, <span class="hl">improve a 27B one</span>.</h1>
+<div class="tldr"><p class="lead">We ran reinforcement learning on a 0.8B model for 24 minutes and measured how it changed the model’s next-token scores. Then we passed that change to a 27B model, which learned it from its own answers, without labels. The 27B went from 75.3% to 79.4% on 360 reasoning problems and held its coding score. When it copied the small model outright, it fell to 52.8%.</p><div class="tldr-chart" role="img" aria-label="Reasoning problems solved: 27B alone 75.3%, with the 0.8B’s change 79.4%, copying the 0.8B 52.8%. Code: 92.5%, 91.7%, 80.8%."><svg viewBox="0 0 400 208"><text x="0" y="10" class="t">360 REASONING PROBLEMS, SOLVED</text><text x="0" y="33" class="l">27B alone</text><rect x="150" y="22" width="180" height="14" class="track"/><rect x="150" y="22" width="135.5" height="14" class="bar w"/><text x="338" y="33" class="v">75.3%</text><text x="0" y="55" class="l">+ 0.8B’s change</text><rect x="150" y="44" width="180" height="14" class="track"/><rect x="150" y="44" width="143.0" height="14" class="bar o"/><text x="338" y="55" class="v o">79.4%</text><text x="0" y="77" class="l">Copying the 0.8B</text><rect x="150" y="66" width="180" height="14" class="track"/><rect x="150" y="66" width="95.0" height="14" class="bar"/><text x="338" y="77" class="v">52.8%</text><text x="0" y="112" class="t">120 CODE PROBLEMS, SOLVED</text><text x="0" y="135" class="l">27B alone</text><rect x="150" y="124" width="180" height="14" class="track"/><rect x="150" y="124" width="166.5" height="14" class="bar w"/><text x="338" y="135" class="v">92.5%</text><text x="0" y="157" class="l">+ 0.8B’s change</text><rect x="150" y="146" width="180" height="14" class="track"/><rect x="150" y="146" width="165.0" height="14" class="bar o"/><text x="338" y="157" class="v o">91.7%</text><text x="0" y="179" class="l">Copying the 0.8B</text><rect x="150" y="168" width="180" height="14" class="track"/><rect x="150" y="168" width="145.5" height="14" class="bar"/><text x="338" y="179" class="v">80.8%</text><text x="0" y="202" class="m">The 27B never trained on code or on the logic puzzles.</text></svg></div></div>
+<div class="stats">
+  <div class="stat"><span class="k">Reasoning</span><b>+4.2 pts</b><span>27 problems won and 12 lost, out of 360 (p&nbsp;=&nbsp;0.02).</span></div>
+  <div class="stat"><span class="k">Labels for the 27B</span><b>0</b><span>Only the 0.8B was trained with checked answers.</span></div>
+  <div class="stat"><span class="k">Answer length</span><b>−8%</b><span>975 tokens on average, down from 1,064.</span></div>
+  <div class="stat"><span class="k">Copying outright</span><b>−22.5 pts</b><span>6 problems won and 87 lost, with the same small teacher.</span></div>
+</div>
+<div class="byline"><b>Dyalect Research</b> · Dec 17, 2026 · 16 min read<a class="pdf" href="paper.pdf" download="dyalect_blog_train-a-0-8b-model-improve-a-27b-one.pdf">PDF ↓</a></div>
+</div>
+</header>
+<main id="main"><article class="col">
+<nav class="toc" id="toc" aria-label="Contents">
+  <p class="toc-h">Contents<button type="button" class="toc-btn" hidden aria-expanded="true">Hide</button></p>
+  <ol>
+    <li class="l2"><a href="#overview"><span class="n">00</span><span class="t">Overview</span></a></li>
+    <li class="l2"><a href="#idea"><span class="n">01</span><span class="t">Passing on the change</span></a></li>
+    <li class="l2"><a href="#setup"><span class="n">02</span><span class="t">How we tested it</span></a></li>
+    <li class="l2"><a href="#results"><span class="n">03</span><span class="t">The 27B got better</span></a></li>
+    <li class="l2"><a href="#copying"><span class="n">04</span><span class="t">Copying made it worse</span></a></li>
+    <li class="l2"><a href="#words"><span class="n">05</span><span class="t">What the small model passed on</span></a></li>
+    <li class="l2"><a href="#teacher"><span class="n">06</span><span class="t">A better score, a worse teacher</span></a></li>
+    <li class="l2"><a href="#limits"><span class="n">07</span><span class="t">Limits</span></a></li>
+    <li class="l2"><a href="#todo"><span class="n">08</span><span class="t">What to do</span></a></li>
+  </ol>
+</nav>
+
+<h2 id="overview"><span class="n">00</span>Overview</h2>
+<p>Reinforcement learning is a common way to make a model reason better. The model tries a problem several times, a checker marks each try, and training reinforces the ones that worked. Every step needs many complete answers, so the bill grows with the model. On a 0.8B model, our whole run took 24 minutes on one GPU.</p>
+<p>We wanted to know whether a large model can benefit from training done on a small one. The small model’s answers are no use to it: on hard competition math, Qwen3.5-0.8B solves 13% of problems and Qwen3.5-27B solves 40% under the same token limit. But training also leaves something behind in the small model, a difference between its next-token scores before and after. We passed on that difference and nothing else.</p>
+<p>The 27B improved. It solved 79.4% of 360 reasoning problems, up from 75.3%, with slightly shorter answers and no real change in its coding. Two conditions turned out to matter. The 27B had to keep its own scores as the starting point; when it copied the small model instead, it fell to 52.8%. And the small model had to stay close to where it started. A second small model had drifted during training. It scored well on its own task, yet adding it made the 27B worse at that task.</p>
+
+<h2 id="idea"><span class="n">01</span>Passing on the change</h2>
+<p>We start by training the 0.8B on 800 math problems with GRPO<a class="sn" href="#ref-7" style="--n:'7'"></a><span class="note" style="--n:'7'" title="GRPO"><a href="#ref-7">Shao et al., 2024</a></span>, a standard reinforcement learning method. Then we compare it with the copy we started from. At any point in an answer, both give every possible next token a score, and subtracting one from the other shows what training changed. The two Qwen models share a vocabulary, so the change can be added to the 27B’s scores token by token (<a class="figref" href="#figure-1">Figure 1</a>).</p>
+<figure id="figure-1" class="wide">
+  <div class="fig-title">From a small model’s training to a large model’s weights</div>
+  <div class="w-flow">
+    <div class="w-step"><span class="w-k">1 · Train the 0.8B</span><b>Reinforcement learning on math</b><span>800 problems, eight tries at a time. A checker rewards the tries that reach the right answer.</span></div>
+    <div class="w-step mid"><span class="w-k">2 · Measure the change</span><b>Scores after − scores before</b><span>For every possible next token: how much did training raise or lower its score?</span></div>
+    <div class="w-step out"><span class="w-k">3 · Train the 27B</span><b>Learn from its own answers</b><span>It writes an answer, then moves towards its own scores plus the change.</span></div>
+  </div>
+  <div class="w-eq">
+    <div><span class="w-k">What the 27B learns from</span><p><b>27B’s own scores</b> + 2 × <b class="o">change in the 0.8B</b></p></div>
+    <div class="bad"><span class="w-k">The comparison: copying outright</span><p><b>0.8B’s scores</b> after training</p></div>
+  </div>
+  <figcaption><span class="fl">Figure 1</span><b>The small model contributes only what its training changed.</b> The 27B’s own scores come from its original, frozen weights. The comparison uses the same 0.8B and the same training method, but leaves the 27B’s own scores out.</figcaption>
+</figure>
+<p>Adding a small model’s change while the large model writes is known as proxy tuning<a class="sn" href="#ref-4" style="--n:'4'"></a><span class="note" style="--n:'4'" title="Proxy tuning"><a href="#ref-4">Liu et al., 2024</a></span> or emulated fine-tuning<a class="sn" href="#ref-6" style="--n:'6'"></a><span class="note" style="--n:'6'" title="Emulated fine-tuning"><a href="#ref-6">Mitchell et al., 2023</a></span>. It means running three models for every answer. We wanted the 27B to carry the change by itself, so we trained it: it writes an answer, we compute what its scores would be with the change added, and a small adapter (0.8% of the model’s size) moves it in that direction. This is on-policy distillation<a class="sn" href="#ref-1" style="--n:'1'"></a><span class="note" style="--n:'1'" title="On-policy distillation"><a href="#ref-1">Agarwal et al., 2024</a></span>, and it took 25 steps, about 30 minutes on one GPU. Afterwards the two small models are no longer needed.</p>
+<p>No step in the 27B’s training looks at a correct answer. Earlier work on weak-to-strong training<a class="sn" href="#ref-2" style="--n:'2'"></a><span class="note" style="--n:'2'" title="Weak-to-strong generalization"><a href="#ref-2">Burns et al., 2023</a></span> had a strong model learn from a weak model’s labels. Here the weak model supplies no labels, only the direction in which its own training moved it.</p>
+
+<h2 id="setup"><span class="n">02</span>How we tested it</h2>
+<p>We used four test sets of 120 problems each. Two of them, the logic puzzles and the code, never appeared in anyone’s training, so they show whether a gain carries over and whether anything was lost.</p>
+<div class="gt-wrap"><table class="gt w-set"><thead><tr><th>Set</th><th>The task</th><th>Used in training?</th></tr></thead><tbody>
+<tr><td>Countdown</td><td data-l="Task">Reach a target number using four given numbers</td><td data-l="Training">The 27B saw the questions, never the answers. The math teacher saw neither.</td></tr>
+<tr><td>MATH, levels 4–5<a class="sn" href="#ref-3" style="--n:'3'"></a><span class="note" style="--n:'3'" title="MATH"><a href="#ref-3">Hendrycks et al., 2021</a></span></td><td data-l="Task">Competition math, the two hardest levels</td><td data-l="Training">The math teacher trained on separate problems. The 27B saw questions only.</td></tr>
+<tr><td>Logic puzzles<a class="sn" href="#ref-8" style="--n:'8'"></a><span class="note" style="--n:'8'" title="Knights and Knaves"><a href="#ref-8">Xie et al., 2024</a></span></td><td data-l="Task">Work out who is lying, with three or four people</td><td data-l="Training">Never</td></tr>
+<tr><td>MBPP+ code<a class="sn" href="#ref-5" style="--n:'5'"></a><span class="note" style="--n:'5'" title="EvalPlus"><a href="#ref-5">Liu et al., 2023</a></span></td><td data-l="Task">Write a short Python function that passes its tests</td><td data-l="Training">Never</td></tr>
+</tbody></table></div>
+<p>Code checks every answer. Both models answer directly, with their long “thinking” mode turned off, and always pick the likeliest next token. Reasoning answers get up to 1,536 tokens, which is enough for most of them to finish.</p>
+
+<h2 id="results"><span class="n">03</span>The 27B got better</h2>
+<p>The 27B trained on the small model’s change did better on all three reasoning sets (<a class="figref" href="#figure-2">Figure 2</a>). Math rose from 77.5% to 83.3%. Countdown rose from 59.2% to 64.2%, although the small model had only ever trained on math. Logic puzzles moved by less than two points. On code it solved one problem fewer out of 120.</p>
+<figure id="figure-2" class="wide">
+  <div class="fig-title">Share of problems solved</div>
+  <div class="fig-sub">120 problems in each set.</div>
+  <div class="cx-ctl" hidden><span class="cx-g"><span class="cx-gl">Answer limit</span><button type="button" data-v="1536" aria-pressed="true">1,536 tokens</button><button type="button" data-v="768" aria-pressed="false">768 tokens</button></span></div>
+  <div class="cx"><div class="cx-p on" data-k="1536"><div class="ad-g"><p class="ad-h"><b>Countdown</b></p><div class="cx-r dflt"><span class="cx-l">27B alone</span><span class="cx-t"><i style="width:59.2%"></i></span><span class="cx-v">59.2%</span></div><div class="cx-r ours"><span class="cx-l">27B + 0.8B’s change</span><span class="cx-t"><i style="width:64.2%"></i></span><span class="cx-v">64.2%</span></div><div class="cx-r over"><span class="cx-l">27B copying the 0.8B</span><span class="cx-t"><i style="width:18.3%"></i></span><span class="cx-v">18.3%</span></div></div><div class="ad-g"><p class="ad-h"><b>Logic puzzles</b></p><div class="cx-r dflt"><span class="cx-l">27B alone</span><span class="cx-t"><i style="width:89.2%"></i></span><span class="cx-v">89.2%</span></div><div class="cx-r ours"><span class="cx-l">27B + 0.8B’s change</span><span class="cx-t"><i style="width:90.8%"></i></span><span class="cx-v">90.8%</span></div><div class="cx-r over"><span class="cx-l">27B copying the 0.8B</span><span class="cx-t"><i style="width:75.0%"></i></span><span class="cx-v">75.0%</span></div></div><div class="ad-g"><p class="ad-h"><b>MATH, levels 4–5</b></p><div class="cx-r dflt"><span class="cx-l">27B alone</span><span class="cx-t"><i style="width:77.5%"></i></span><span class="cx-v">77.5%</span></div><div class="cx-r ours"><span class="cx-l">27B + 0.8B’s change</span><span class="cx-t"><i style="width:83.3%"></i></span><span class="cx-v">83.3%</span></div><div class="cx-r over"><span class="cx-l">27B copying the 0.8B</span><span class="cx-t"><i style="width:65.0%"></i></span><span class="cx-v">65.0%</span></div></div><div class="ad-g"><p class="ad-h"><b>MBPP+ code</b></p><div class="cx-r dflt"><span class="cx-l">27B alone</span><span class="cx-t"><i style="width:92.5%"></i></span><span class="cx-v">92.5%</span></div><div class="cx-r ours"><span class="cx-l">27B + 0.8B’s change</span><span class="cx-t"><i style="width:91.7%"></i></span><span class="cx-v">91.7%</span></div><div class="cx-r over"><span class="cx-l">27B copying the 0.8B</span><span class="cx-t"><i style="width:80.8%"></i></span><span class="cx-v">80.8%</span></div></div></div><div class="cx-p" data-k="768"><div class="ad-g"><p class="ad-h"><b>Countdown</b></p><div class="cx-r dflt"><span class="cx-l">27B alone</span><span class="cx-t"><i style="width:33.3%"></i></span><span class="cx-v">33.3%</span></div><div class="cx-r ours"><span class="cx-l">27B + 0.8B’s change</span><span class="cx-t"><i style="width:45.0%"></i></span><span class="cx-v">45.0%</span></div><div class="cx-r over"><span class="cx-l">27B copying the 0.8B</span><span class="cx-t"><i style="width:15.8%"></i></span><span class="cx-v">15.8%</span></div></div><div class="ad-g"><p class="ad-h"><b>Logic puzzles</b></p><div class="cx-r dflt"><span class="cx-l">27B alone</span><span class="cx-t"><i style="width:16.7%"></i></span><span class="cx-v">16.7%</span></div><div class="cx-r ours"><span class="cx-l">27B + 0.8B’s change</span><span class="cx-t"><i style="width:24.2%"></i></span><span class="cx-v">24.2%</span></div><div class="cx-r over"><span class="cx-l">27B copying the 0.8B</span><span class="cx-t"><i style="width:27.5%"></i></span><span class="cx-v">27.5%</span></div></div><div class="ad-g"><p class="ad-h"><b>MATH, levels 4–5</b></p><div class="cx-r dflt"><span class="cx-l">27B alone</span><span class="cx-t"><i style="width:40.0%"></i></span><span class="cx-v">40.0%</span></div><div class="cx-r ours"><span class="cx-l">27B + 0.8B’s change</span><span class="cx-t"><i style="width:50.8%"></i></span><span class="cx-v">50.8%</span></div><div class="cx-r over"><span class="cx-l">27B copying the 0.8B</span><span class="cx-t"><i style="width:49.2%"></i></span><span class="cx-v">49.2%</span></div></div></div></div>
+  <figcaption><span class="fl">Figure 2</span><b>The 27B improved on all three reasoning sets and lost one problem in code.</b> The main results use a 1,536-token limit, which leaves room for most answers to finish. Switch to 768 tokens to see how a tight limit changes the picture (section 04). Code has its own 512-token limit and appears once.</figcaption>
+</figure>
+<p>Since every model answers the same problems, we can also count where they disagree (<a class="figref" href="#figure-3">Figure 3</a>). Across the three reasoning sets, the trained 27B solved 27 problems the original could not, and failed 12 the original could solve. A split that uneven would come up by chance about once in forty tries (p = 0.024). Among the single sets, only math is clear by itself. Countdown leans the same way, and the logic result could easily be noise.</p>
+<figure id="figure-3" class="wide">
+  <div class="fig-title">With the 0.8B’s change: problems won and lost</div>
+  <div class="fig-sub">Each square is one problem where the trained 27B and the 27B alone disagree.</div>
+  <div class="w-wls"><div class="w-wl"><div class="w-wn"><b>Countdown</b><span>59.2% → 64.2%</span></div><div class="w-wb"><div><span class="w-wk">Won 10</span><span class="w-sq won" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div><div><span class="w-wk">Lost 4</span><span class="w-sq lost" aria-hidden="true"><i></i><i></i><i></i><i></i></span></div></div><div class="w-wp"><b>+5.0</b><span>p = 0.18</span></div></div><div class="w-wl"><div class="w-wn"><b>Logic puzzles</b><span>89.2% → 90.8%</span></div><div class="w-wb"><div><span class="w-wk">Won 9</span><span class="w-sq won" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div><div><span class="w-wk">Lost 7</span><span class="w-sq lost" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div></div><div class="w-wp"><b>+1.7</b><span>p = 0.80</span></div></div><div class="w-wl"><div class="w-wn"><b>MATH, levels 4–5</b><span>77.5% → 83.3%</span></div><div class="w-wb"><div><span class="w-wk">Won 8</span><span class="w-sq won" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div><div><span class="w-wk">Lost 1</span><span class="w-sq lost" aria-hidden="true"><i></i></span></div></div><div class="w-wp"><b>+5.8</b><span>p = 0.04</span></div></div><div class="w-wl"><div class="w-wn"><b>MBPP+ code</b><span>92.5% → 91.7%</span></div><div class="w-wb"><div><span class="w-wk">Won 0</span><span class="w-sq won" aria-hidden="true"></span></div><div><span class="w-wk">Lost 1</span><span class="w-sq lost" aria-hidden="true"><i></i></span></div></div><div class="w-wp"><b>−0.8</b><span>p = 1.00</span></div></div><div class="w-wl tot"><div class="w-wn"><b>Three reasoning sets</b><span>75.3% → 79.4%</span></div><div class="w-wb"><div><span class="w-ws">27 won, 12 lost</span></div></div><div class="w-wp"><b>+4.2</b><span>p = 0.02</span></div></div></div>
+  <figcaption><span class="fl">Figure 3</span><b>Math carries the clearest gain.</b> Won: solved only by the trained 27B. Lost: solved only by the 27B alone. The right column is the change in points, with an exact two-sided McNemar test on the won and lost counts.</figcaption>
+</figure>
+<p>The trained 27B also kept up with the three-model setup it replaces. At 768 tokens, the only limit where we ran both, it solved 40.0% and the three models together 38.9%.</p>
+
+<h2 id="copying"><span class="n">04</span>Copying made it worse</h2>
+<p>The usual form of distillation would have the 27B imitate the small teacher directly. We ran that too, with the same 0.8B and the same method, leaving out only the 27B’s own scores. It lost ground on every set, including code (<a class="figref" href="#figure-4">Figure 4</a>). Countdown went from 59.2% to 18.3%.</p>
+<figure id="figure-4" class="wide">
+  <div class="fig-title">Copying the 0.8B outright: problems won and lost</div>
+  <div class="fig-sub">Same problems, same scale as Figure 3.</div>
+  <div class="w-wls"><div class="w-wl"><div class="w-wn"><b>Countdown</b><span>59.2% → 18.3%</span></div><div class="w-wb"><div><span class="w-wk">Won 0</span><span class="w-sq won" aria-hidden="true"></span></div><div><span class="w-wk">Lost 49</span><span class="w-sq lost" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div></div><div class="w-wp"><b>−40.8</b><span>p &lt; 0.001</span></div></div><div class="w-wl"><div class="w-wn"><b>Logic puzzles</b><span>89.2% → 75.0%</span></div><div class="w-wb"><div><span class="w-wk">Won 5</span><span class="w-sq won" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span></div><div><span class="w-wk">Lost 22</span><span class="w-sq lost" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div></div><div class="w-wp"><b>−14.2</b><span>p = 0.002</span></div></div><div class="w-wl"><div class="w-wn"><b>MATH, levels 4–5</b><span>77.5% → 65.0%</span></div><div class="w-wb"><div><span class="w-wk">Won 1</span><span class="w-sq won" aria-hidden="true"><i></i></span></div><div><span class="w-wk">Lost 16</span><span class="w-sq lost" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div></div><div class="w-wp"><b>−12.5</b><span>p &lt; 0.001</span></div></div><div class="w-wl"><div class="w-wn"><b>MBPP+ code</b><span>92.5% → 80.8%</span></div><div class="w-wb"><div><span class="w-wk">Won 0</span><span class="w-sq won" aria-hidden="true"></span></div><div><span class="w-wk">Lost 14</span><span class="w-sq lost" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div></div><div class="w-wp"><b>−11.7</b><span>p &lt; 0.001</span></div></div><div class="w-wl tot"><div class="w-wn"><b>Three reasoning sets</b><span>75.3% → 52.8%</span></div><div class="w-wb"><div><span class="w-ws">6 won, 87 lost</span></div></div><div class="w-wp"><b>−22.5</b><span>p &lt; 0.001</span></div></div></div>
+  <figcaption><span class="fl">Figure 4</span><b>The same small teacher, used the usual way, undid far more than it added.</b> Countdown has no wins at all: 49 problems the 27B could solve before, it no longer solves.</figcaption>
+</figure>
+<p>The training loss shows how different the two lessons are. With its own scores included, the 27B started close to its target (0.013) and settled near 0.004. Copying started at 0.22 and was still at 0.14 after 20 steps. The 27B was being pulled towards a much weaker model, and it followed.</p>
+<h3 id="short">A tight limit hid the damage</h3>
+<p>Our first tests did not show this. They stopped every answer at 768 tokens, and there the copying model looked 10.8 points better on logic and 9.2 better on math. Many of the 27B’s answers were being cut off before the final line, and the copying model wrote shorter ones, so more of them finished. With 1,536 tokens both gains turned into losses of more than 12 points (<a class="figref" href="#figure-5">Figure 5</a>).</p>
+<figure id="figure-5" class="wide">
+  <div class="fig-title">Points gained or lost against the 27B alone, at two answer limits</div>
+  <p class="w-dk"><span><b class="h"></b>768 tokens</span><span><b></b>1,536 tokens</span></p><div class="ad-g"><p class="ad-h"><b>Countdown</b></p><div class="w-db o"><span class="w-dl">+ 0.8B’s change</span><span class="w-dt"><s class="" style="left:7.69%"></s><s class="" style="left:38.46%"></s><s class="z" style="left:69.23%"></s><s class="" style="left:100.00%"></s><i style="left:76.92%;width:10.26%"></i><b class="h" style="left:87.18%"></b><b style="left:76.92%"></b></span><span class="w-dv">+11.7 → <strong>+5.0</strong></span></div><div class="w-db v"><span class="w-dl">Copying the 0.8B</span><span class="w-dt"><s class="" style="left:7.69%"></s><s class="" style="left:38.46%"></s><s class="z" style="left:69.23%"></s><s class="" style="left:100.00%"></s><i style="left:6.41%;width:35.90%"></i><b class="h" style="left:42.31%"></b><b style="left:6.41%"></b></span><span class="w-dv">−17.5 → <strong>−40.8</strong></span></div></div><div class="ad-g"><p class="ad-h"><b>Logic puzzles</b></p><div class="w-db o"><span class="w-dl">+ 0.8B’s change</span><span class="w-dt"><s class="" style="left:7.69%"></s><s class="" style="left:38.46%"></s><s class="z" style="left:69.23%"></s><s class="" style="left:100.00%"></s><i style="left:71.79%;width:8.97%"></i><b class="h" style="left:80.77%"></b><b style="left:71.79%"></b></span><span class="w-dv">+7.5 → <strong>+1.7</strong></span></div><div class="w-db v"><span class="w-dl">Copying the 0.8B</span><span class="w-dt"><s class="" style="left:7.69%"></s><s class="" style="left:38.46%"></s><s class="z" style="left:69.23%"></s><s class="" style="left:100.00%"></s><i style="left:47.44%;width:38.46%"></i><b class="h" style="left:85.89%"></b><b style="left:47.44%"></b></span><span class="w-dv">+10.8 → <strong>−14.2</strong></span></div></div><div class="ad-g"><p class="ad-h"><b>MATH, levels 4–5</b></p><div class="w-db o"><span class="w-dl">+ 0.8B’s change</span><span class="w-dt"><s class="" style="left:7.69%"></s><s class="" style="left:38.46%"></s><s class="z" style="left:69.23%"></s><s class="" style="left:100.00%"></s><i style="left:78.21%;width:7.69%"></i><b class="h" style="left:85.89%"></b><b style="left:78.21%"></b></span><span class="w-dv">+10.8 → <strong>+5.8</strong></span></div><div class="w-db v"><span class="w-dl">Copying the 0.8B</span><span class="w-dt"><s class="" style="left:7.69%"></s><s class="" style="left:38.46%"></s><s class="z" style="left:69.23%"></s><s class="" style="left:100.00%"></s><i style="left:50.00%;width:33.34%"></i><b class="h" style="left:83.34%"></b><b style="left:50.00%"></b></span><span class="w-dv">+9.2 → <strong>−12.5</strong></span></div></div><div class="w-db ax"><span class="w-dl"></span><span class="w-dt"><span style="left:7.69%">−40</span><span style="left:38.46%">−20</span><span style="left:69.23%">0</span><span style="left:100.00%">+20</span></span><span class="w-dv"></span></div>
+  <figcaption><span class="fl">Figure 5</span><b>At 768 tokens, copying looked like a gain on two of three sets.</b> With room to finish, both gains became losses. The 27B with the 0.8B’s change stayed ahead at both limits, by less at the longer one.</figcaption>
+</figure>
+<p>Our own gains shrink at the longer limit as well, from 10.0 points on average to 4.2. Part of what looked like better reasoning at 768 tokens was simply finishing in time. That is why we report the longer limit throughout.</p>
+
+<h2 id="words"><span class="n">05</span>What the small model passed on</h2>
+<p>What did 24 minutes of math training on a 0.8B model contain that a 27B model could use? To find out, we took answers written by the original 27B and looked at what the small model’s change would do at each of 12,094 positions.</p>
+<p>At most positions it does very little. The 27B is nearly certain of its next token 81% of the time, in the middle of a calculation for instance, and there the change, tested at half the strength we trained with, never altered its choice. The effect shows up in a small group of words (<a class="figref" href="#figure-6">Figure 6</a>). “Alternatively”, “wait” and “however” become less likely. Headings, set-off equations, “define” and “calculate” become more likely.</p>
+<figure id="figure-6" class="wide">
+  <div class="fig-title">Words the math teacher makes less and more likely</div>
+  <div class="fig-sub">Average change in score wherever the word was among the 27B’s 16 likeliest next tokens.</div>
+  <div class="w-tks"><div><p class="w-k">Less likely</p><div class="w-tk dn"><span class="w-tw">alternatively</span><span class="w-tt"><i style="width:59.5%"></i></span><span class="w-tv">−0.65</span></div><div class="w-tk dn"><span class="w-tw">wait</span><span class="w-tt"><i style="width:58.4%"></i></span><span class="w-tv">−0.64</span></div><div class="w-tk dn"><span class="w-tw">however</span><span class="w-tt"><i style="width:36.4%"></i></span><span class="w-tv">−0.40</span></div><div class="w-tk dn"><span class="w-tw">now</span><span class="w-tt"><i style="width:35.8%"></i></span><span class="w-tv">−0.39</span></div><div class="w-tk dn"><span class="w-tw">so</span><span class="w-tt"><i style="width:34.1%"></i></span><span class="w-tv">−0.38</span></div><div class="w-tk dn"><span class="w-tw">given</span><span class="w-tt"><i style="width:26.3%"></i></span><span class="w-tv">−0.29</span></div><div class="w-tk dn"><span class="w-tw">let</span><span class="w-tt"><i style="width:25.9%"></i></span><span class="w-tv">−0.28</span></div></div><div><p class="w-k">More likely</p><div class="w-tk up"><span class="w-tw">### heading</span><span class="w-tt"><i style="width:96.3%"></i></span><span class="w-tv">+1.06</span></div><div class="w-tk up"><span class="w-tw">\[ equation</span><span class="w-tt"><i style="width:37.5%"></i></span><span class="w-tv">+0.41</span></div><div class="w-tk up"><span class="w-tw">define</span><span class="w-tt"><i style="width:35.2%"></i></span><span class="w-tv">+0.39</span></div><div class="w-tk up"><span class="w-tw">use</span><span class="w-tt"><i style="width:32.9%"></i></span><span class="w-tv">+0.36</span></div><div class="w-tk up"><span class="w-tw">calculate</span><span class="w-tt"><i style="width:30.2%"></i></span><span class="w-tv">+0.33</span></div><div class="w-tk up"><span class="w-tw">令 (let)</span><span class="w-tt"><i style="width:29.2%"></i></span><span class="w-tv">+0.32</span></div><div class="w-tk up"><span class="w-tw">step</span><span class="w-tt"><i style="width:29.2%"></i></span><span class="w-tv">+0.32</span></div></div></div>
+  <figcaption><span class="fl">Figure 6</span><b>Words that reopen a solution go down; words that organize one go up.</b> Measured on the first 512 tokens of the 27B’s answers to 24 math test problems (12,094 positions). Spellings with a capital or a leading space are merged. Bare punctuation, line breaks and word fragments are left out.</figcaption>
+</figure>
+<p>The first group is how the 27B interrupts itself to try something else. The second is how it lays out a solution. Our reading is that the small model passed on a habit, getting on with the solution, and no new mathematics. That would fit the shorter answers, and the gain on Countdown, which the small model never saw. We have not confirmed it: these numbers describe the teacher’s change, and we did not count the same words in the trained 27B’s answers.</p>
+
+<h2 id="teacher"><span class="n">06</span>A better score, a worse teacher</h2>
+<p>If one teacher helps, two might help more. We trained a second 0.8B on Countdown, and by its score it was the better student: 17.2% on its own task, against 14.1% for the math teacher on math. With both teachers, the 27B averaged 76.4% on reasoning, below the 79.4% it reached with the math teacher alone. The damage was clearest on Countdown, the second teacher’s own subject: adding it lost 10 problems and won 2 (p = 0.04).</p>
+<p>The score had hidden the problem (<a class="figref" href="#figure-7">Figure 7</a>). This teacher had been trained with a higher learning rate and a weaker penalty for moving away from the original model, and it had moved fifty times as far as the math teacher. Its change was large everywhere, including where the 27B had no doubts. It also pushed hard for answers to end (<a class="figref" href="#figure-8">Figure 8</a>), probably because it had trained under a 512-token limit.</p>
+<figure id="figure-7" class="wide">
+  <div class="fig-title">Three small teachers, side by side</div>
+  <div class="gt-wrap"><table class="gt w-hy"><thead><tr><th>Check</th><th>Math</th><th>Countdown, first try</th><th>Countdown, retrained</th></tr></thead><tbody><tr><td>Score on its own task</td><td data-l="Math">14.1%</td><td class="" data-l="Countdown, first try">17.2%</td><td data-l="Countdown, retrained">25.0%</td></tr><tr><td>Distance from the original 0.8B (KL)</td><td data-l="Math">0.007</td><td class="bad" data-l="Countdown, first try">0.367</td><td data-l="Countdown, retrained">0.011</td></tr><tr><td>Average change where the 27B is sure</td><td data-l="Math">0.16</td><td class="bad" data-l="Countdown, first try">5.34</td><td data-l="Countdown, retrained">0.49</td></tr><tr><td>Sure choices it would overturn</td><td data-l="Math">none</td><td class="bad" data-l="Countdown, first try">1 in 200</td><td data-l="Countdown, retrained">none</td></tr><tr><td>Push towards ending the answer</td><td data-l="Math">+0.04</td><td class="bad" data-l="Countdown, first try">+0.93</td><td data-l="Countdown, retrained">−0.23</td></tr></tbody></table></div>
+  <figcaption><span class="fl">Figure 7</span><b>The first Countdown teacher passed the usual check, its score, and failed the other four.</b> Scores are on 64 validation problems of each teacher’s own task. The last three rows are measured on 24 answers the 27B wrote for that task, with each change added at single strength (the math teacher’s was doubled in training). “Sure” means the 27B’s next token is close to certain.</figcaption>
+</figure>
+<figure id="figure-8" class="wide">
+  <div class="fig-title">How hard each teacher pushes the 27B to stop writing</div>
+  <div class="fig-sub">Average change in the score of the end-of-answer token.</div>
+  <svg class="w-d" viewBox="0 0 960 340" width="100%" role="img" aria-label="Push towards ending the answer, by position in the answer. Countdown, first try: +0.74 at the start, +0.91 at the end; Math: +0.01 at the start, +0.06 at the end; Countdown, retrained: -0.40 at the start, -0.15 at the end." style="font-size:16.5px"><line x1="62" x2="946" y1="249.5" y2="249.5" stroke="rgba(0,0,0,.10)"/><text x="52" y="255.2" text-anchor="end" fill="#5B5A55">−0.5</text><line x1="62" x2="946" y1="178.7" y2="178.7" stroke="#5B5A55"/><text x="52" y="184.5" text-anchor="end" fill="#5B5A55">0</text><line x1="62" x2="946" y1="108.0" y2="108.0" stroke="rgba(0,0,0,.10)"/><text x="52" y="113.7" text-anchor="end" fill="#5B5A55">+0.5</text><line x1="62" x2="946" y1="37.2" y2="37.2" stroke="rgba(0,0,0,.10)"/><text x="52" y="43.0" text-anchor="end" fill="#5B5A55">+1</text><text x="62" y="309" fill="#5B5A55">start of answer</text><text x="946" y="307" text-anchor="end" fill="#5B5A55">end</text><polyline points="106.2,73.5 194.6,25.9 283.0,64.1 371.4,62.8 459.8,45.4 548.2,45.9 636.6,45.1 725.0,30.8 813.4,32.5 901.8,50.2" fill="none" stroke="#C4281C" stroke-width="2.5" stroke-linejoin="round"/><text x="637" y="73.6" text-anchor="middle" fill="#C4281C" font-weight="600">Countdown, first try</text><polyline points="106.2,177.6 194.6,175.8 283.0,173.0 371.4,172.9 459.8,172.6 548.2,170.0 636.6,170.9 725.0,170.1 813.4,171.3 901.8,169.8" fill="none" stroke="#F7611D" stroke-width="2.5" stroke-linejoin="round"/><text x="637" y="160.9" text-anchor="middle" fill="#B8420E" font-weight="600">Math</text><polyline points="106.2,235.5 194.6,229.2 283.0,222.2 371.4,214.7 459.8,207.3 548.2,202.6 636.6,203.0 725.0,203.9 813.4,199.8 901.8,200.2" fill="none" stroke="#1C1C1C" stroke-width="2.5" stroke-linejoin="round"/><text x="637" y="233.5" text-anchor="middle" fill="#1C1C1C" font-weight="600">Countdown, retrained</text></svg><svg class="w-m" viewBox="0 0 330 300" width="100%" role="img" aria-label="Push towards ending the answer, by position in the answer. Countdown, first try: +0.74 at the start, +0.91 at the end; Math: +0.01 at the start, +0.06 at the end; Countdown, retrained: -0.40 at the start, -0.15 at the end." style="font-size:12px"><line x1="38" x2="316" y1="228.5" y2="228.5" stroke="rgba(0,0,0,.10)"/><text x="28" y="232.7" text-anchor="end" fill="#5B5A55">−0.5</text><line x1="38" x2="316" y1="164.1" y2="164.1" stroke="#5B5A55"/><text x="28" y="168.3" text-anchor="end" fill="#5B5A55">0</text><line x1="38" x2="316" y1="99.7" y2="99.7" stroke="rgba(0,0,0,.10)"/><text x="28" y="103.9" text-anchor="end" fill="#5B5A55">+0.5</text><line x1="38" x2="316" y1="35.3" y2="35.3" stroke="rgba(0,0,0,.10)"/><text x="28" y="39.5" text-anchor="end" fill="#5B5A55">+1</text><text x="38" y="277" fill="#5B5A55">start of answer</text><text x="316" y="276" text-anchor="end" fill="#5B5A55">end</text><polyline points="51.9,68.3 79.7,25.0 107.5,59.7 135.3,58.6 163.1,42.7 190.9,43.2 218.7,42.5 246.5,29.5 274.3,31.0 302.1,47.2" fill="none" stroke="#C4281C" stroke-width="2.5" stroke-linejoin="round"/><text x="219" y="66.5" text-anchor="middle" fill="#C4281C" font-weight="600">Countdown, first try</text><polyline points="51.9,163.1 79.7,161.4 107.5,158.8 135.3,158.8 163.1,158.5 190.9,156.2 218.7,157.0 246.5,156.3 274.3,157.3 302.1,156.0" fill="none" stroke="#F7611D" stroke-width="2.5" stroke-linejoin="round"/><text x="219" y="147.0" text-anchor="middle" fill="#B8420E" font-weight="600">Math</text><polyline points="51.9,215.7 79.7,210.0 107.5,203.7 135.3,196.8 163.1,190.1 190.9,185.8 218.7,186.2 246.5,187.0 274.3,183.3 302.1,183.6" fill="none" stroke="#1C1C1C" stroke-width="2.5" stroke-linejoin="round"/><text x="219" y="212.2" text-anchor="middle" fill="#1C1C1C" font-weight="600">Countdown, retrained</text></svg>
+  <figcaption><span class="fl">Figure 8</span><b>The first Countdown teacher pushes for an ending from the opening lines.</b> Position runs from the start to the end of each answer, up to its first 512 tokens. The push is nearly constant, so it is not a response to a finished solution.</figcaption>
+</figure>
+<h3 id="repairs">Two attempts at a repair</h3>
+<p>We first tried to filter the change on its way to the 27B. A gate let it through in full only where the 27B was unsure, and any push towards ending the answer was removed. The average barely moved, from 76.4% to 77.2%, and Countdown did not recover. A filter like this still lets a bad teacher speak wherever the 27B has doubts. On the good math teacher it did not help either (77.5%).</p>
+<p>Then we retrained the Countdown teacher with a lower learning rate and a stronger penalty. It stayed close to the original model, stopped overturning sure choices, and scored higher on its own task, 25.0%. As a teacher it now passes every check in <a class="figref" href="#figure-7">Figure 7</a>. The 27B’s own result is less settled. It averaged 77.8%, above the first attempt but within the noise of these tests (23 won, 18 lost), and still below the math teacher alone (<a class="figref" href="#figure-9">Figure 9</a>). We have no evidence yet that a second teacher is worth adding.</p>
+<figure id="figure-9" class="wide">
+  <div class="fig-title">The original 27B and the six we trained</div>
+  <div class="fig-sub">Percent solved. Reasoning at 1,536 tokens, except in the last column.</div>
+  <div class="gt-wrap"><table class="gt w-all"><thead><tr><th>Model</th><th>Countdown</th><th>Logic</th><th>MATH</th><th>Reasoning average</th><th>Code</th><th>Average at 768 tokens</th></tr></thead><tbody><tr class="dflt"><td>27B alone</td><td data-l="Countdown">59.2</td><td data-l="Logic">89.2</td><td data-l="MATH">77.5</td><td class="av" data-l="Average">75.3</td><td data-l="Code">92.5</td><td data-l="Average at 768">30.0</td></tr><tr class="ours"><td>+ math</td><td data-l="Countdown">64.2</td><td data-l="Logic">90.8</td><td data-l="MATH">83.3</td><td class="av" data-l="Average">79.4</td><td data-l="Code">91.7</td><td data-l="Average at 768">40.0</td></tr><tr class=""><td>+ math, gated</td><td data-l="Countdown">61.7</td><td data-l="Logic">90.8</td><td data-l="MATH">80.0</td><td class="av" data-l="Average">77.5</td><td data-l="Code">92.5</td><td data-l="Average at 768">38.9</td></tr><tr class=""><td>+ math and first Countdown</td><td data-l="Countdown">57.5</td><td data-l="Logic">87.5</td><td data-l="MATH">84.2</td><td class="av" data-l="Average">76.4</td><td data-l="Code">94.2</td><td data-l="Average at 768">40.6</td></tr><tr class=""><td>+ math and first Countdown, gated</td><td data-l="Countdown">55.8</td><td data-l="Logic">92.5</td><td data-l="MATH">83.3</td><td class="av" data-l="Average">77.2</td><td data-l="Code">93.3</td><td data-l="Average at 768">37.5</td></tr><tr class=""><td>+ math and retrained Countdown</td><td data-l="Countdown">60.8</td><td data-l="Logic">92.5</td><td data-l="MATH">80.0</td><td class="av" data-l="Average">77.8</td><td data-l="Code">90.8</td><td data-l="Average at 768">42.5</td></tr><tr class="over"><td>Copying the math teacher</td><td data-l="Countdown">18.3</td><td data-l="Logic">75.0</td><td data-l="MATH">65.0</td><td class="av" data-l="Average">52.8</td><td data-l="Code">80.8</td><td data-l="Average at 768">30.8</td></tr></tbody></table></div>
+  <figcaption><span class="fl">Figure 9</span><b>With room to finish, the single math teacher has the best average.</b> “Gated” applies the change in full only where the 27B is unsure. Gaps of two or three points are too small to rank the models on 360 problems.</figcaption>
+</figure>
+
+<h2 id="limits"><span class="n">07</span>Limits</h2>
+<ul>
+  <li><b>The tests are small.</b> Each set has 120 problems and each model was trained once. We trained six versions of the 27B and report the best one first, which makes p = 0.02 weaker evidence than it looks. It needs repeating with new seeds and more problems.</li>
+  <li><b>Later versions saw earlier results.</b> We designed the gate and the retrained teacher after looking at scores on these same test sets.</li>
+  <li><b>The obvious rival is missing.</b> We have not run reinforcement learning on the 27B itself with the same GPU time, so we cannot say the detour through a small model is cheaper for the same gain.</li>
+  <li><b>We tested one pair of models.</b> Both are Qwen3.5, share a vocabulary and ran with thinking turned off. Long thinking may behave differently.</li>
+  <li><b>The small model has to be able to learn the task.</b> We tried to train the 0.8B on the logic puzzles. It almost never found a right answer, so there was nothing to reinforce, and we stopped.</li>
+</ul>
+
+<h2 id="todo"><span class="n">08</span>What to do</h2>
+<div class="findings"><p>If you want to try this</p><ol class="rules">
+<li><b>Keep the large model’s own scores in the target.</b> Add the small model’s change to them. In our runs this decided between a gain of 4.2 points and a loss of 22.5.</li>
+<li><b>Check the small teacher before you use it.</b> Measure how far it has moved, whether it overturns choices the large model is sure of, and whether it pushes answers to end. Its score will not tell you.</li>
+<li><b>Give answers room to finish when you test.</b> Under a tight limit, a model that writes less can look like a model that reasons better.</li>
+<li><b>Include tasks that nobody trained on.</b> They show whether the gain carries over and whether something else broke.</li>
+</ol></div>
+<p>Our next run is the missing comparison: reinforcement learning on the 27B itself, with the same GPU time. After that we want to repeat the result with thinking turned on, and to try a mid-sized model as the teacher for tasks the 0.8B cannot learn.</p>
+
+<hr>
+<h3 id="sec-citation">Citation</h3>
+<div class="cite">
+<p>Please cite this work as:</p>
+<pre><code>Dyalect Research, "Train a 0.8B model, improve a 27B one",
+Dyalect Research, Dec 2026.
+https://dyalect-ai.github.io/blog/weak-to-strong-rl-amplification/</code></pre>
+<p>Or use the BibTeX citation:</p>
+<pre><code>@article{dyalect2026weaktostrong,
+  author  = {{Dyalect Research}},
+  title   = {Train a 0.8B model, improve a 27B one},
+  journal = {Dyalect Research},
+  year    = {2026},
+  month   = dec,
+  url     = {https://dyalect-ai.github.io/blog/weak-to-strong-rl-amplification/}
+}</code></pre>
+</div>
+<h3 id="sec-references">References</h3>
+<ol class="refs">
+<li id="ref-1">Agarwal, R., Vieillard, N., Zhou, Y., Stanczyk, P., Ramos, S., Geist, M., et al. <a href="https://arxiv.org/abs/2306.13649">On-Policy Distillation of Language Models: Learning from Self-Generated Mistakes</a>. ICLR, 2024.</li>
+<li id="ref-2">Burns, C., Izmailov, P., Kirchner, J. H., Baker, B., Gao, L., Aschenbrenner, L., et al. <a href="https://arxiv.org/abs/2312.09390">Weak-to-Strong Generalization: Eliciting Strong Capabilities With Weak Supervision</a>. arXiv:2312.09390, 2023.</li>
+<li id="ref-3">Hendrycks, D., Burns, C., Kadavath, S., Arora, A., Basart, S., Tang, E., et al. <a href="https://arxiv.org/abs/2103.03874">Measuring Mathematical Problem Solving With the MATH Dataset</a>. NeurIPS, 2021.</li>
+<li id="ref-4">Liu, A., Han, X., Wang, Y., Tsvetkov, Y., Choi, Y., Smith, N. A. <a href="https://arxiv.org/abs/2401.08565">Tuning Language Models by Proxy</a>. COLM, 2024.</li>
+<li id="ref-5">Liu, J., Xia, C. S., Wang, Y., Zhang, L. <a href="https://arxiv.org/abs/2305.01210">Is Your Code Generated by ChatGPT Really Correct? Rigorous Evaluation of Large Language Models for Code Generation</a>. arXiv:2305.01210, 2023.</li>
+<li id="ref-6">Mitchell, E., Rafailov, R., Sharma, A., Finn, C., Manning, C. D. <a href="https://arxiv.org/abs/2310.12962">An Emulator for Fine-Tuning Large Language Models using Small Language Models</a>. arXiv:2310.12962, 2023.</li>
+<li id="ref-7">Shao, Z., Wang, P., Zhu, Q., Xu, R., Song, J., Bi, X., et al. <a href="https://arxiv.org/abs/2402.03300">DeepSeekMath: Pushing the Limits of Mathematical Reasoning in Open Language Models</a>. arXiv:2402.03300, 2024.</li>
+<li id="ref-8">Xie, C., Huang, Y., Zhang, C., Yu, D., Chen, X., Lin, B. Y., et al. <a href="https://arxiv.org/abs/2410.23123">On Memorization of Large Language Models in Logical Reasoning</a>. arXiv:2410.23123, 2024.</li>
+</ol>
+<p class="totop"><a href="#toc">↑ Back to contents</a></p>
+
+</article></main>
+
+<footer class="site" data-theme="dark">
+<div class="wrap">
+<div class="foot">
+<div><a class="brand" href="../"><svg viewBox="0 0 32 32" class="mark" aria-hidden="true"><rect x="2.6" y="2.6" width="26.8" height="26.8" rx="3" fill="none" stroke="currentColor" stroke-width="2.4"/><rect x="16.4" y="7" width="8.6" height="8.6" fill="currentColor"/></svg><span class="word">dyalect</span></a>
+<p>Specialized models for the enterprise, and the research behind them.</p></div>
+<nav><a href="../">Home</a><a href="../posts/">All posts</a><a href="../feed.xml">RSS</a></nav>
+</div>
+<p class="giant" aria-hidden="true">dyalect.</p>
+<div class="base mono"><span>© 2026 Dyalect</span><span>Posts CC BY 4.0 · code MIT</span></div>
+</div>
+</footer>
+
+
+<script>
+/* reading bar: section label + progress, shown once the hero has scrolled away */
+(function () {
+  var art = document.querySelector("article"), hero = document.querySelector("header.hero");
+  if (!art || !hero) return;
+  var heads = Array.prototype.slice.call(art.querySelectorAll("h2[id]"));
+  var bar = document.createElement("div");
+  bar.className = "readbar"; bar.setAttribute("aria-hidden", "true");
+  bar.innerHTML = '<div class="wrap"><a href="#toc" tabindex="-1"><span class="n"></span><span class="t"></span></a><span class="pct"></span></div><i></i>';
+  document.body.appendChild(bar);
+  var n = bar.querySelector(".n"), t = bar.querySelector(".t"), pct = bar.querySelector(".pct"), line = bar.querySelector("i");
+  var ticking = false;
+  function update() {
+    ticking = false;
+    var y = window.scrollY, vh = window.innerHeight;
+    var top = art.getBoundingClientRect().top + y, h = art.offsetHeight;
+    var p = Math.max(0, Math.min(1, (y + vh * 0.3 - top) / Math.max(1, h - vh * 0.7)));
+    var cur = null;
+    for (var i = 0; i < heads.length; i++) if (heads[i].getBoundingClientRect().top < 120) cur = heads[i];
+    var show = y > hero.offsetHeight && art.getBoundingClientRect().bottom > 80;
+    bar.classList.toggle("show", show);
+    if (cur) {
+      var num = cur.querySelector(".n");
+      n.textContent = num ? num.textContent : "";
+      t.textContent = (num ? cur.textContent.replace(num.textContent, "") : cur.textContent).trim();
+    } else { n.textContent = ""; t.textContent = "Contents"; }
+    pct.textContent = Math.round(p * 100) + "%";
+    line.style.width = (p * 100) + "%";
+  }
+  window.addEventListener("scroll", function () { if (!ticking) { ticking = true; requestAnimationFrame(update); } }, { passive: true });
+  window.addEventListener("resize", update);
+  update();
+})();
+</script>
+<script id="w2s-js">
+(function () {
+  var c = document.querySelector('.cx-ctl'); if (!c) return;
+  c.hidden = false;
+  c.addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    c.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+    c.parentNode.querySelectorAll('.cx-p').forEach(function (p) { p.classList.toggle('on', p.getAttribute('data-k') === b.getAttribute('data-v')); });
+  });
+})();
+</script>
+<script id="toc-fold">
+(function () {
+  var toc = document.getElementById('toc'), b = toc && toc.querySelector('.toc-btn');
+  if (!b || !window.matchMedia) return;
+  var n = toc.querySelectorAll('li.l2').length;
+  function set(open) { toc.classList.toggle('fold', !open); b.setAttribute('aria-expanded', String(open)); b.textContent = open ? 'Hide' : 'Show all ' + n; }
+  var mq = window.matchMedia('(max-width: 760px)');
+  function sync() { b.hidden = !mq.matches; set(!mq.matches); }
+  b.addEventListener('click', function () { set(toc.classList.contains('fold')); });
+  if (mq.addEventListener) mq.addEventListener('change', sync);
+  sync();
+})();
+</script>
+</body>
+</html>
+<!-- build:enhanced -->

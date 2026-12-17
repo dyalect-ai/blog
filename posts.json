@@ -26,5 +26,12 @@
     "date": "2026-11-30",
     "tag": "Routing",
     "summary": "Moving one step of an AI agent to a cheaper model changes every call after it. On three real agents, replay passed a swap that lost 0.30 of episode success and LLM judges one that lost 0.35. Re-running episodes from the changed call caught both, and still moved five of six steps of one agent to small specialists at 0.39 of frontier cost."
+  },
+  {
+    "slug": "weak-to-strong-rl-amplification",
+    "title": "Train a 0.8B model, improve a 27B one",
+    "date": "2026-12-17",
+    "tag": "Post-training",
+    "summary": "We ran reinforcement learning on a 0.8B model, measured how it changed the model's next-token scores, and passed that change to a 27B model without labels. The 27B went from 75.3% to 79.4% on 360 reasoning problems. Copying the small model outright cost it 22.5 points."
   }
 ]
