@@ -4,8 +4,15 @@
   <link rel="alternate" type="text/html" href="https://dyalect-ai.github.io/blog/"/>
   <link rel="self" type="application/atom+xml" href="https://dyalect-ai.github.io/blog/feed.xml"/>
   <id>https://dyalect-ai.github.io/blog/</id>
-  <updated>2026-12-17T00:00:00Z</updated>
+  <updated>2026-12-18T00:00:00Z</updated>
   <author><name>Dyalect Research</name></author>
+  <entry>
+    <title>Surgical fine-tuning: teach one skill, keep the rest</title>
+    <link href="https://dyalect-ai.github.io/blog/surgical-fine-tuning/"/>
+    <id>https://dyalect-ai.github.io/blog/surgical-fine-tuning/</id>
+    <updated>2026-12-18T00:00:00Z</updated>
+    <summary>We fine-tuned a 35B mixture-of-experts model on SQL in 18 ways and tested five other skills after each run. Every run learned SQL. Three damaged the rest, and those were the runs where the model’s choice of experts had shifted most, although the router that makes the choice was frozen. Training the model to keep that choice steady held all five skills at a learning rate that otherwise cost 8.7 points.</summary>
+  </entry>
   <entry>
     <title>Train a 0.8B model, improve a 27B one</title>
     <link href="https://dyalect-ai.github.io/blog/weak-to-strong-rl-amplification/"/>

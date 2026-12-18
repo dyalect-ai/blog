@@ -33,5 +33,12 @@
     "date": "2026-12-17",
     "tag": "Post-training",
     "summary": "We ran reinforcement learning on a 0.8B model, measured how it changed the model's next-token scores, and passed that change to a 27B model without labels. The 27B went from 75.3% to 79.4% on 360 reasoning problems. Copying the small model outright cost it 22.5 points."
+  },
+  {
+    "slug": "surgical-fine-tuning",
+    "title": "Surgical fine-tuning: teach one skill, keep the rest",
+    "date": "2026-12-18",
+    "tag": "Fine-tuning",
+    "summary": "We fine-tuned a 35B mixture-of-experts model on SQL in 18 ways and tested five other skills after each run. Every run learned SQL. Three damaged the rest, and those were the runs where the model’s choice of experts had shifted most, although the router that makes the choice was frozen. Training the model to keep that choice steady held all five skills at a learning rate that otherwise cost 8.7 points."
   }
 ]

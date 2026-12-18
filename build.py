@@ -108,6 +108,8 @@ def slugify(text):
 def reading_minutes(body):
     """Words in the article itself: chrome, contents and footers are not reading."""
     text = re.sub(r"<(script|style|svg)\b.*?</\1>", " ", body, flags=re.S)
+    # what a post marks as not prose: chart data, reference tables, rendered formulas
+    text = re.sub(r"<!--noread-->.*?<!--/noread-->", " ", text, flags=re.S)
     text = re.sub(r'<nav class="toc".*?</nav>', " ", text, flags=re.S)
     text = re.sub(r'<p class="totop">.*?</p>', " ", text, flags=re.S)
     text = re.sub(r"<footer.*?</footer>", " ", text, flags=re.S)
