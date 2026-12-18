@@ -40,14 +40,14 @@
 <p class="intro">Part of our work is research on what happens inside models, and how to change it directly.</p>
 <div class="posts">
 <a class="post" href="surgical-fine-tuning/">
-<img src="surgical-fine-tuning/cover.jpg" alt="" loading="lazy">
+<img src="surgical-fine-tuning/cover.jpg" alt="" loading="lazy" style="background:#F3F2EE">
 <div class="body"><div class="meta"><span class="tag">Fine-tuning</span><span class="mono">Dec 18, 2026 · 20 min read</span></div>
 <h3>Surgical fine-tuning: teach one skill, keep the rest.</h3>
-<p>We fine-tuned a 35B mixture-of-experts model on SQL in 18 ways and tested five other skills after each run. Every run learned SQL. Three damaged the rest, and those were the runs where the model’s choice of experts had shifted most, although the router that makes the choice was frozen. Training the model to keep that choice steady held all five skills at a learning rate that otherwise cost 8.7 points.</p>
+<p>We fine-tuned a 35B mixture-of-experts model on SQL in 18 ways and tested five other skills after each run. All 18 learned SQL. Three damaged the rest, and those were the runs whose choice of experts had shifted most. Holding that choice steady kept all five skills at a learning rate that otherwise cost 8.7 points.</p>
 <span class="link more">Read the post →</span></div>
 </a>
 <a class="post" href="weak-to-strong-rl-amplification/">
-<img src="weak-to-strong-rl-amplification/cover.jpg" alt="" loading="lazy">
+<img src="weak-to-strong-rl-amplification/cover.jpg" alt="" loading="lazy" style="background:#F7611D">
 <div class="body"><div class="meta"><span class="tag">Post-training</span><span class="mono">Dec 17, 2026 · 16 min read</span></div>
 <h3>Train a 0.8B model, improve a 27B one.</h3>
 <p>We ran reinforcement learning on a 0.8B model, measured how it changed the model&#x27;s next-token scores, and passed that change to a 27B model without labels. The 27B went from 75.3% to 79.4% on 360 reasoning problems. Copying the small model outright cost it 22.5 points.</p>
@@ -61,7 +61,7 @@
 <span class="link more">Read the post →</span></div>
 </a>
 <a class="post" href="from-general-judges-to-specified-cases/">
-<img src="from-general-judges-to-specified-cases/cover.jpg" alt="" loading="lazy">
+<img src="from-general-judges-to-specified-cases/cover.jpg" alt="" loading="lazy" style="background:#FFFFFF">
 <div class="body"><div class="meta"><span class="tag">Evaluation</span><span class="mono">Nov 27, 2026 · 19 min read</span></div>
 <h3>Decide what good means before the run, not while grading it.</h3>
 <p>Many teams test an AI system with a judge that reads the whole run and gives a score. It is fine for finding failures and a poor basis for approving a release or training a model. What the two stages of evaluation are, one worked case, and six questions that tell you which you are in.</p>
@@ -75,7 +75,7 @@
 <span class="link more">Read the post →</span></div>
 </a>
 <a class="post" href="llm-weight-edit-interpretability/">
-<img src="llm-weight-edit-interpretability/cover.jpg" alt="" loading="lazy">
+<img src="llm-weight-edit-interpretability/cover.jpg" alt="" loading="lazy" class="bleed">
 <div class="body"><div class="meta"><span class="tag">Interpretability</span><span class="mono">Nov 7, 2026 · 32 min read</span></div>
 <h3>A hand-written answer key inside a real model.</h3>
 <p>We hand-wrote a calculator into a real chat model: 16 new layers that make Qwen2.5-0.5B multiply exactly, while its own 24 layers compute what they did before. Then we pointed standard interpretability tools at this known circuit. Attribution patching missed 13 of the 14 blocks that activation patching shows doing the work.</p>

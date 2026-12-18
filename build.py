@@ -205,6 +205,12 @@ def display(title):
     return title + ("" if title[-1] in ".?!" else ".")
 
 
+def cover_attrs(p):
+    """A cover is shown whole on its own background colour ("cover_bg", black by default); "cover": "bleed" lets a full-bleed picture be cropped instead."""
+    if p.get("cover") == "bleed": return ' class="bleed"'
+    return f' style="background:{esc(p["cover_bg"])}"' if p.get("cover_bg") else ""
+
+
 def cards(rel):
     out = []
     for p in POSTS:
@@ -212,7 +218,7 @@ def cards(rel):
         # the card shows the post's signature figure (cover.jpg); og.jpg, with the title on it, is for link previews
         art = "cover.jpg" if os.path.exists(os.path.join(HERE, p["slug"], "cover.jpg")) else "og.jpg"
         out.append(f"""<a class="post" href="{href}">
-<img src="{href}{art}" alt="" loading="lazy">
+<img src="{href}{art}" alt="" loading="lazy"{cover_attrs(p)}>
 <div class="body"><div class="meta"><span class="tag">{esc(p['tag'])}</span><span class="mono">{post_meta(p)}</span></div>
 <h3>{esc(display(p['title']))}</h3>
 <p>{esc(p['summary'])}</p>
