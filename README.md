@@ -6,6 +6,8 @@
 
 **What we learn while building specialized models, with the numbers behind every claim.**
 
+`static HTML and CSS · no framework · no build step · GitHub Pages from main`
+
 The public research blog of Dyalect. A home page and a post index in plain static
 HTML and CSS: no framework, no runtime dependency, no build step at serve time.
 GitHub Pages publishes the repository root of `main` as is.
