@@ -2,7 +2,7 @@
 
 <img src="docs/assets/banner.svg" width="100%" alt="Dyalect Research Blog">
 
-**English** · [简体中文](README.zh-CN.md) &nbsp; / &nbsp; [Local preview](#local-preview) &nbsp; / &nbsp; [Reference](#reference)
+[Local preview](#local-preview) &nbsp; / &nbsp; [Reference](#reference)
 
 </div>
 
