@@ -1,22 +1,37 @@
 <div align="center">
 
-<img src="./assets/avatar.png" alt="Dyalect" width="104" />
+<img src="docs/assets/banner.svg" alt="Dyalect Research Blog" width="100%">
 
-# Dyalect — Research Blog
+**English** · [简体中文](README.zh-CN.md)
 
-**What we learn while building specialized models, with the numbers behind every claim.**
+<h3>6 posts on specialized models, each with the numbers behind its claims</h3>
 
 `static HTML and CSS · no framework · no build step · GitHub Pages from main`
 
-The public research blog of Dyalect. A home page and a post index in plain static
-HTML and CSS: no framework, no runtime dependency, no build step at serve time.
-GitHub Pages publishes the repository root of `main` as is.
-
 [Read the blog →](https://dyalect-ai.github.io/blog/)
+
+[Overview](#overview) · [Highlights](#highlights) · [Local preview](#local-preview) · [Writing a post](#writing-a-post) · [Publishing](#publishing) · [License](#license)
+
+<img alt="Posts" src="https://img.shields.io/badge/posts-6-000000?labelColor=F4F3EF">
+<img alt="Build" src="https://img.shields.io/badge/build-none%20at%20serve%20time-000000?labelColor=F4F3EF">
+<img alt="Hosting" src="https://img.shields.io/badge/hosting-GitHub%20Pages-000000?labelColor=F4F3EF">
+<img alt="License" src="https://img.shields.io/badge/license-MIT%20%2B%20CC%20BY%204.0-000000?labelColor=F4F3EF">
 
 </div>
 
----
+## Overview
+
+The public research blog of Dyalect: what we learn while building specialized models, with the numbers behind every claim. A home page and a post index in plain static HTML and CSS, with no framework, no runtime dependency and no build step at serve time. GitHub Pages publishes the repository root of `main` as is.
+
+## Highlights
+
+| | |
+| :--- | :--- |
+| **6 posts** | Each one self-contained in `<slug>/`, exported by the project that produced it |
+| **0 runtime fetches** | No font CDN, no analytics, no JavaScript bundle, no hydration step |
+| **1 source of truth** | `posts.json` generates the home page, the post index and the 404 page via `build.py` |
+| **Signal style** | Orange, black, white and a warm grey; flat fills, 1px hairlines, corners of 4px at most |
+| **Licences** | MIT for code, CC BY 4.0 for posts, SIL OFL 1.1 for Geist fonts |
 
 ## What this is
 
