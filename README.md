@@ -1,23 +1,33 @@
 <div align="center">
 
-<img src="docs/assets/banner.svg" alt="Dyalect Research Blog" width="100%">
+<img src="docs/assets/banner.svg" width="100%" alt="Dyalect Research Blog">
 
-**English** · [简体中文](README.zh-CN.md)
-
-<h3>6 posts on specialized models, each with the numbers behind its claims</h3>
-
-`static HTML and CSS · no framework · no build step · GitHub Pages from main`
-
-[Read the blog →](https://dyalect-ai.github.io/blog/)
-
-[Overview](#overview) · [Highlights](#highlights) · [Local preview](#local-preview) · [Writing a post](#writing-a-post) · [Publishing](#publishing) · [License](#license)
-
-<img alt="Posts" src="https://img.shields.io/badge/posts-6-000000?labelColor=F4F3EF">
-<img alt="Build" src="https://img.shields.io/badge/build-none%20at%20serve%20time-000000?labelColor=F4F3EF">
-<img alt="Hosting" src="https://img.shields.io/badge/hosting-GitHub%20Pages-000000?labelColor=F4F3EF">
-<img alt="License" src="https://img.shields.io/badge/license-MIT%20%2B%20CC%20BY%204.0-000000?labelColor=F4F3EF">
+**English** · [简体中文](README.zh-CN.md) &nbsp; / &nbsp; [Local preview](#local-preview) &nbsp; / &nbsp; [Reference](#reference)
 
 </div>
+
+## Read the experiments behind our models.
+
+[Browse the published articles](https://dyalect-ai.github.io/blog/) or preview the static site locally. The post index drives navigation, while each article keeps its own HTML and illustrations.
+
+<p align="center"><strong>Article</strong> &nbsp; → &nbsp; <strong>Index</strong> &nbsp; → &nbsp; <strong>Static site</strong></p>
+
+## Local preview
+
+```sh
+python3 -m http.server 8000 --bind 127.0.0.1
+```
+
+Visit http://127.0.0.1:8000/ and follow a post from the index. After editing metadata, run python3 build.py and check the generated changes before publication.
+
+## Explore
+
+[Post index](posts.json) &nbsp; · &nbsp; [Site builder](build.py) &nbsp; · &nbsp; [Content license](LICENSE-CONTENT)
+
+## Reference
+
+<details>
+<summary>Open the full Dyalect Research Blog guide</summary>
 
 ## Overview
 
@@ -25,7 +35,7 @@ The public research blog of Dyalect: what we learn while building specialized mo
 
 ## Highlights
 
-| | |
+| Area | Details |
 | :--- | :--- |
 | **6 posts** | Each one self-contained in `<slug>/`, exported by the project that produced it |
 | **0 runtime fetches** | No font CDN, no analytics, no JavaScript bundle, no hydration step |
@@ -111,3 +121,9 @@ domain.
 | Code — `build.py`, `assets/site.css` | MIT | [`LICENSE`](LICENSE) |
 | Posts, copy, images | CC BY 4.0 | [`LICENSE-CONTENT`](LICENSE-CONTENT) |
 | Geist fonts | SIL OFL 1.1 | `OFL.txt` in each `fonts/` directory |
+
+</details>
+
+---
+
+[LICENSE](LICENSE) · [LICENSE-CONTENT](LICENSE-CONTENT)
