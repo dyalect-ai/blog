@@ -4,8 +4,15 @@
   <link rel="alternate" type="text/html" href="https://dyalect-ai.github.io/blog/"/>
   <link rel="self" type="application/atom+xml" href="https://dyalect-ai.github.io/blog/feed.xml"/>
   <id>https://dyalect-ai.github.io/blog/</id>
-  <updated>2026-12-18T00:00:00Z</updated>
+  <updated>2026-12-21T00:00:00Z</updated>
   <author><name>Dyalect Research</name></author>
+  <entry>
+    <title>Specialists over generalists: a 1M-parameter model out-reads a 35B one</title>
+    <link href="https://dyalect-ai.github.io/blog/specialists-over-generalists/"/>
+    <id>https://dyalect-ai.github.io/blog/specialists-over-generalists/</id>
+    <updated>2026-12-21T00:00:00Z</updated>
+    <summary>We trained models of about a million parameters, each for one job, and tested them against general models up to 35,000 times larger. Ours named 63% of molecule drawings exactly against 10%, got 73% of piano notes right against 28% at most, and read 61% of formulas against 54%.</summary>
+  </entry>
   <entry>
     <title>Surgical fine-tuning: teach one skill, keep the rest</title>
     <link href="https://dyalect-ai.github.io/blog/surgical-fine-tuning/"/>

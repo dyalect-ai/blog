@@ -44,5 +44,12 @@
     "tag": "Fine-tuning",
     "summary": "We fine-tuned a 35B mixture-of-experts model on SQL in 18 ways and tested five other skills after each run. All 18 learned SQL. Three damaged the rest, and those were the runs whose choice of experts had shifted most. Holding that choice steady kept all five skills at a learning rate that otherwise cost 8.7 points.",
     "cover_bg": "#F3F2EE"
+  },
+  {
+    "slug": "specialists-over-generalists",
+    "title": "Specialists over generalists: a 1M-parameter model out-reads a 35B one",
+    "date": "2026-12-21",
+    "tag": "Specialists",
+    "summary": "We trained models of about a million parameters, each for one job, and tested them against general models up to 35,000 times larger. Ours named 63% of molecule drawings exactly against 10%, got 73% of piano notes right against 28% at most, and read 61% of formulas against 54%."
   }
 ]

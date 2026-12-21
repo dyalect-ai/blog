@@ -37,7 +37,7 @@ The public research blog of Dyalect: what we learn while building specialized mo
 
 | Area | Details |
 | :--- | :--- |
-| **6 posts** | Each one self-contained in `<slug>/`, exported by the project that produced it |
+| **7 posts** | Each one self-contained in `<slug>/`, exported by the project that produced it |
 | **0 runtime fetches** | No font CDN, no analytics, no JavaScript bundle, no hydration step |
 | **1 source of truth** | `posts.json` generates the home page, the post index and the 404 page via `build.py` |
 | **Signal style** | Orange, black, white and a warm grey; flat fills, 1px hairlines, corners of 4px at most |
