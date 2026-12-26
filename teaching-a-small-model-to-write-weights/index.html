@@ -1028,6 +1028,16 @@ figure.compact .scroll svg { display: block; max-width: 560px; margin: 0 auto; }
 }
 @media print { figure.compact .scroll svg { max-width: 105mm !important; margin: 0 auto !important; } }
 </style>
+<style id="css-print-grids">
+/* paper is narrow enough to trip the phone layout; keep the panels side by side */
+@media print {
+  .vis-grid, .step-grid, .triple { grid-template-columns: repeat(3, 1fr) !important; gap: 8px !important; }
+  .vis-grid > *, .step-grid > *, .triple > * { padding: 9px !important; min-width: 0; }
+  /* the two marks are close in the second panel: labels go to either side */
+  .vis-grid .rule:nth-child(2) .budget::after { transform: translateX(-85%); }
+  .vis-grid .rule:nth-child(2) .own::after { transform: translateX(-15%); }
+}
+</style>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>

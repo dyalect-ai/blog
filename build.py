@@ -437,6 +437,10 @@ def main():
         assert os.path.exists(page_path), f"missing post {p['slug']}"
         original = open(page_path, encoding="utf-8").read()
         updated = enhance_post(original, p)
+        # two elements with one id send a contents link to the wrong one, so the click does nothing
+        ids = re.findall(r'<[a-z][^>]*?\sid="([^"]+)"', re.sub(r"<script\b.*?</script>", "", updated, flags=re.S))
+        twice = sorted({i for i in ids if ids.count(i) > 1})
+        assert not twice, f"{p['slug']}: id used twice: {', '.join(twice)}"
         minutes = reading_minutes(updated)
         updated = re.sub(r"·\s*\d+\s*min read", f"· {minutes} min read", updated, count=1)
         MINUTES[p["slug"]] = minutes

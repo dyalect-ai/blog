@@ -694,6 +694,10 @@ blockquote.pull cite { display: block; margin-top: 10px; font: 500 12px/1 var(--
                 max-width: 110mm; margin-top: 5mm; break-inside: avoid; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 </style>
+<style id="css-print-fit">
+/* the weight map keeps its screen size; wider than the paper, it made Chrome shrink every page */
+@media print { .wx-frame { zoom: .68; } }
+</style>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>

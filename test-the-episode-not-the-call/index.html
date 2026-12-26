@@ -1028,7 +1028,7 @@ figure.compact .scroll svg { display: block; max-width: 560px; margin: 0 auto; }
 }
 @media print { figure.compact .scroll svg { max-width: 105mm !important; margin: 0 auto !important; } }
 </style>
-<style id="judges">
+<style id="css-judges">
 /* the evaluation post: text tables, the case figure, numbered lists */
 .gt-wrap { overflow-x: auto; margin: 20px 0 28px; }
 table.gt { border-collapse: collapse; width: 100%; font-size: 14px; line-height: 1.45; }
@@ -1329,6 +1329,10 @@ table.gt.hx .mdl { display: block; font-weight: 400; color: var(--g600); font-si
 .byline .pdf:hover { background: #fff; color: #000; border-color: #fff; }
 @media screen and (max-width: 760px) { .byline .pdf { float: none; display: block; width: max-content; margin: 14px 0 0; } }
 @media print { .byline .pdf { display: none !important; } }
+</style>
+<style id="css-print-fit">
+/* on paper the effect column is too narrow for the full-size drawing, which ran into the verdicts */
+@media print { #figure-3 :is(.eff, .eff-h) svg { width: 104px; height: auto; } #figure-3 .ev { margin-left: 2px; } #figure-3 .pm { white-space: nowrap; } }
 </style>
 </head>
 <body>
