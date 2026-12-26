@@ -67,7 +67,7 @@ tokens sit at the top of `assets/site.css`.
 |---|---|
 | `build.py` | Generates `index.html`, `posts/index.html`, `404.html`, `feed.xml`, `sitemap.xml` and `robots.txt` from `posts.json`, and adds contents, figure links and metadata to each post. |
 | `make_pdf.py` | Prints a post to `<slug>/paper.pdf` and closes the gaps that tall figures leave. |
-| `posts.json` | Single source of truth for the index: `slug`, `title`, `date`, `tag`, `summary`; optional `updated`, `cover`, `cover_bg`. |
+| `posts.json` | Single source of truth for the index: `slug`, `title`, `date`, `tag`, `summary`; optional `updated`, `cover`, `cover_bg`, `search` (search-result text, under 160 characters), `search_title`, `next` (what to read next, with a reason). |
 | `site.json` | Blog name and canonical base URL, used for absolute `og:` tags. |
 | `<slug>/` | One post, self-contained — see below. Served at `/blog/<slug>/`. |
 | `posts/` | Generated: the index listing every post. |

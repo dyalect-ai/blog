@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#000000">
 <title>Specialists over generalists: a 1M-parameter model out-reads a 35B one · Dyalect</title>
-<meta name="description" content="Small models trained for one job against general ones 35,000 times larger: ApexChem-0.94M named 63% of test molecules exactly, Qwen4-35B-A3B 10%. ApexMusic-0.94M got 73% of piano notes right, the general models at most 28%. On formulas ApexTeX-Atom-1M scored 61% and Qwen4-35B-A3B 54%.">
+<meta name="description" content="Models of about 1M parameters, each trained for one job, against Qwen4-35B-A3B: molecules 63% vs 10% exact, piano notes 73% vs at most 28%.">
 <meta property="og:url" content="https://dyalect-ai.github.io/blog/specialists-over-generalists/">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="Dyalect">
@@ -1322,7 +1322,7 @@ table.gt.hx td.num { text-align: right; } table.gt.hx th:nth-child(3), table.gt.
 table.gt.hx .mdl { display: block; font-weight: 400; color: var(--g600); font-size: 13px; }
 @media screen and (max-width: 560px) { table.gt.hx td.num { text-align: left; } }
 </style>
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Specialists over generalists: a 1M-parameter model out-reads a 35B one", "description": "Small models trained for one job against general ones 35,000 times larger: ApexChem-0.94M named 63% of test molecules exactly, Qwen4-35B-A3B 10%. ApexMusic-0.94M got 73% of piano notes right, the general models at most 28%. On formulas ApexTeX-Atom-1M scored 61% and Qwen4-35B-A3B 54%.", "datePublished": "2026-12-21", "author": {"@type": "Organization", "name": "Dyalect Research"}, "url": "https://dyalect-ai.github.io/blog/specialists-over-generalists/", "image": "https://dyalect-ai.github.io/blog/specialists-over-generalists/og.jpg"}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Specialists over generalists: a 1M-parameter model out-reads a 35B one", "description": "We trained models of about a million parameters, each for one job, and tested them against general models up to 35,000 times larger. Ours named 63% of molecule drawings exactly against 10%, got 73% of piano notes right against 28% at most, and read 61% of formulas against 54%.", "datePublished": "2026-12-21", "dateModified": "2026-12-22", "url": "https://dyalect-ai.github.io/blog/specialists-over-generalists/", "mainEntityOfPage": "https://dyalect-ai.github.io/blog/specialists-over-generalists/", "image": "https://dyalect-ai.github.io/blog/specialists-over-generalists/og.jpg", "author": {"@type": "Organization", "name": "Dyalect Research", "url": "https://dyalect-ai.github.io/blog/"}, "publisher": {"@type": "Organization", "name": "Dyalect", "url": "https://dyalect-ai.github.io/blog/", "logo": "https://dyalect-ai.github.io/blog/assets/avatar.png"}}</script>
 <style id="byline-pdf">
 .byline .pdf { float: right; margin: -6px 0 0 16px; padding: 6px 10px; border: 1px solid #fff; border-radius: 2px; color: #fff; text-decoration: none;
                letter-spacing: .06em; transition: background 120ms var(--ease), color 120ms var(--ease); }
@@ -1629,6 +1629,18 @@ table.glance td:nth-child(2) b { color:#C94A0F; } table.glance td b { display:bl
   .db-r { padding:2px 0 !important; } .db-g { margin:8px 0 3px !important; } .findings { break-inside:auto !important; padding-top:9px !important; padding-bottom:9px !important; } .findings li { margin:0 0 3px !important; line-height:1.45 !important; } .findings li { break-inside:avoid; } .so-r { padding:5px 0; } .lp-ring .fg, .lp-s i, .lp-g i { animation:none !important; } }
 </style>
 <style>:where(main img) { width:auto; height:auto; }</style>
+<style id="css-next">
+nav.next { margin: 72px 0 0; border-top: 1px solid #000; }
+nav.next p { margin: 0; padding: 12px 0 14px; font: 500 12px/1.3 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: #5B5A55; text-align: left; }
+nav.next a { position: relative; display: block; padding: 18px 44px 18px 0; border: 0; border-top: 1px solid #E8E6E0; color: #000; text-decoration: none; }
+nav.next a:last-child { border-bottom: 1px solid #C2C0B9; }
+nav.next b { display: block; text-wrap: balance; font-size: 20px; font-weight: 400; line-height: 1.25; letter-spacing: -.01em; }
+nav.next span { display: block; margin-top: 5px; font-size: 15px; line-height: 1.45; color: #5B5A55; }
+nav.next a::after { content: "→"; position: absolute; right: 4px; top: 19px; }
+nav.next a:hover b { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+@media screen { nav.next + hr { visibility: hidden; margin: 0; } }   /* the block closes with its own rule */
+@media print { nav.next { display: none !important; } }
+</style>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -3170,6 +3182,11 @@ table.glance td:nth-child(2) b { color:#C94A0F; } table.glance td b { display:bl
 </ol></div>
 <p>Next we will build fresh test sets for all four jobs and add a fine-tuned general model to the comparison.</p>
 
+<!--next--><nav class="next" aria-label="Read next">
+<p>Read next</p>
+<a href="../surgical-fine-tuning/"><b>Surgical fine-tuning: teach one skill, keep the rest</b><span>The other route: teach a large model one more skill without losing the rest.</span></a>
+<a href="../test-the-episode-not-the-call/"><b>Test a model swap on the whole episode, not on the call</b><span>How to check that a small model can take over one step of an agent.</span></a>
+</nav><!--/next-->
 <hr>
 <h3 id="sec-citation">Citation</h3>
 <div class="cite">

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#000000">
 <title>Train a 0.8B model, improve a 27B one · Dyalect</title>
-<meta name="description" content="We ran reinforcement learning on a 0.8B model, measured how it changed the model&#x27;s next-token scores, and passed that change to a 27B model without labels. The 27B went from 75.3% to 79.4% on 360 reasoning problems. Copying the small model outright cost it 22.5 points.">
+<meta name="description" content="Reinforcement learning on a 0.8B model, passed to a 27B model without labels, took it from 75.3% to 79.4% on 360 reasoning problems.">
 <meta property="og:url" content="https://dyalect-ai.github.io/blog/weak-to-strong-rl-amplification/">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="Dyalect">
@@ -1322,7 +1322,7 @@ table.gt.hx td.num { text-align: right; } table.gt.hx th:nth-child(3), table.gt.
 table.gt.hx .mdl { display: block; font-weight: 400; color: var(--g600); font-size: 13px; }
 @media screen and (max-width: 560px) { table.gt.hx td.num { text-align: left; } }
 </style>
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Train a 0.8B model, improve a 27B one", "description": "We ran reinforcement learning on a 0.8B model, measured how it changed the model's next-token scores, and passed that change to a 27B model without labels. The 27B went from 75.3% to 79.4% on 360 reasoning problems. Copying the small model outright cost it 22.5 points.", "datePublished": "2026-12-17", "author": {"@type": "Organization", "name": "Dyalect Research"}, "url": "https://dyalect-ai.github.io/blog/weak-to-strong-rl-amplification/", "image": "https://dyalect-ai.github.io/blog/weak-to-strong-rl-amplification/og.jpg"}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Train a 0.8B model, improve a 27B one", "description": "We ran reinforcement learning on a 0.8B model, measured how it changed the model's next-token scores, and passed that change to a 27B model without labels. The 27B went from 75.3% to 79.4% on 360 reasoning problems. Copying the small model outright cost it 22.5 points.", "datePublished": "2026-12-17", "dateModified": "2026-12-17", "url": "https://dyalect-ai.github.io/blog/weak-to-strong-rl-amplification/", "mainEntityOfPage": "https://dyalect-ai.github.io/blog/weak-to-strong-rl-amplification/", "image": "https://dyalect-ai.github.io/blog/weak-to-strong-rl-amplification/og.jpg", "author": {"@type": "Organization", "name": "Dyalect Research", "url": "https://dyalect-ai.github.io/blog/"}, "publisher": {"@type": "Organization", "name": "Dyalect", "url": "https://dyalect-ai.github.io/blog/", "logo": "https://dyalect-ai.github.io/blog/assets/avatar.png"}}</script>
 <style id="byline-pdf">
 .byline .pdf { float: right; margin: -6px 0 0 16px; padding: 6px 10px; border: 1px solid #fff; border-radius: 2px; color: #fff; text-decoration: none;
                letter-spacing: .06em; transition: background 120ms var(--ease), color 120ms var(--ease); }
@@ -1377,6 +1377,18 @@ svg.w-m { display: none; }
   table.gt.w-all td[data-l]::before { display: block; content: attr(data-l); line-height: 1.3; } table.gt.w-all tr.ours { background: #FEF0E8; box-shadow: 0 0 0 8px #FEF0E8; }
 }
 @media print { .w-flow { gap: 7mm; } .w-sq i { width: 2.4mm; height: 2.4mm; } .w-wl, .w-db, .w-tk { break-inside: avoid; } }
+</style>
+<style id="css-next">
+nav.next { margin: 72px 0 0; border-top: 1px solid #000; }
+nav.next p { margin: 0; padding: 12px 0 14px; font: 500 12px/1.3 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: #5B5A55; text-align: left; }
+nav.next a { position: relative; display: block; padding: 18px 44px 18px 0; border: 0; border-top: 1px solid #E8E6E0; color: #000; text-decoration: none; }
+nav.next a:last-child { border-bottom: 1px solid #C2C0B9; }
+nav.next b { display: block; text-wrap: balance; font-size: 20px; font-weight: 400; line-height: 1.25; letter-spacing: -.01em; }
+nav.next span { display: block; margin-top: 5px; font-size: 15px; line-height: 1.45; color: #5B5A55; }
+nav.next a::after { content: "→"; position: absolute; right: 4px; top: 19px; }
+nav.next a:hover b { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+@media screen { nav.next + hr { visibility: hidden; margin: 0; } }   /* the block closes with its own rule */
+@media print { nav.next { display: none !important; } }
 </style>
 </head>
 <body>
@@ -1534,6 +1546,11 @@ svg.w-m { display: none; }
 </ol></div>
 <p>Our next run is the missing comparison: reinforcement learning on the 27B itself, with the same GPU time. After that we want to repeat the result with thinking turned on, and to try a mid-sized model as the teacher for tasks the 0.8B cannot learn.</p>
 
+<!--next--><nav class="next" aria-label="Read next">
+<p>Read next</p>
+<a href="../teaching-a-small-model-to-write-weights/"><b>We taught a 0.8B model to hand-write part of a neural network</b><span>A 0.8B model learns a frontier model’s method from examples.</span></a>
+<a href="../surgical-fine-tuning/"><b>Surgical fine-tuning: teach one skill, keep the rest</b><span>What fine-tuning costs the skills you did not train.</span></a>
+</nav><!--/next-->
 <hr>
 <h3 id="sec-citation">Citation</h3>
 <div class="cite">

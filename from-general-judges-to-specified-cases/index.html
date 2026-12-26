@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#000000">
 <title>Decide what good means before the run, not while grading it · Dyalect</title>
-<meta name="description" content="Most AI evaluations ask a judge to read a whole run and score it. A mature one decides what good means before the run, checks what the system left behind, and measures the judge against people. What the two stages are, one worked case, and six questions to tell which you are in.">
+<meta name="description" content="Most AI evaluations ask a judge to score a whole run. A better one decides what good means first. The two stages, one worked case, six questions.">
 <meta property="og:url" content="https://dyalect-ai.github.io/blog/from-general-judges-to-specified-cases/">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="Dyalect">
@@ -507,7 +507,7 @@ footer nav a:hover { color: var(--white); }
 </style>
 <link rel="alternate" type="application/atom+xml" title="Dyalect" href="../feed.xml">
 <link rel="canonical" href="https://dyalect-ai.github.io/blog/from-general-judges-to-specified-cases/">
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Decide what good means before the run, not while grading it", "description": "Most AI evaluations ask a judge to read a whole run and score it. A mature one decides what good means before the run, checks what the system left behind, and measures the judge against people. What the two stages are, one worked case, and six questions to tell which you are in.", "datePublished": "2026-11-27", "url": "https://dyalect-ai.github.io/blog/from-general-judges-to-specified-cases/", "image": "https://dyalect-ai.github.io/blog/from-general-judges-to-specified-cases/og.jpg", "author": {"@type": "Organization", "name": "Dyalect Research"}, "publisher": {"@type": "Organization", "name": "Dyalect Research"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Decide what good means before the run, not while grading it", "description": "Many teams test an AI system with a judge that reads the whole run and gives a score. It is fine for finding failures and a poor basis for approving a release or training a model. What the two stages of evaluation are, one worked case, and six questions that tell you which you are in.", "datePublished": "2026-11-27", "dateModified": "2026-11-27", "url": "https://dyalect-ai.github.io/blog/from-general-judges-to-specified-cases/", "mainEntityOfPage": "https://dyalect-ai.github.io/blog/from-general-judges-to-specified-cases/", "image": "https://dyalect-ai.github.io/blog/from-general-judges-to-specified-cases/og.jpg", "author": {"@type": "Organization", "name": "Dyalect Research", "url": "https://dyalect-ai.github.io/blog/"}, "publisher": {"@type": "Organization", "name": "Dyalect", "url": "https://dyalect-ai.github.io/blog/", "logo": "https://dyalect-ai.github.io/blog/assets/avatar.png"}}</script>
 <style>
 /* build.py additions: skip link, contents, figure links, footer, print (Signal design system) */
 .skip { position: absolute; left: -9999px; top: 0; z-index: 99; background: #000; color: #fff; padding: 10px 16px; }
@@ -1101,6 +1101,18 @@ svg [data-ix]:hover { opacity: .72; }
 #where-res.done { border-left-color: var(--orange); }
 @media print { .ix-bar, .yn, #where-res { display: none !important; } }
 </style>
+<style id="css-next">
+nav.next { margin: 72px 0 0; border-top: 1px solid #000; }
+nav.next p { margin: 0; padding: 12px 0 14px; font: 500 12px/1.3 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: #5B5A55; text-align: left; }
+nav.next a { position: relative; display: block; padding: 18px 44px 18px 0; border: 0; border-top: 1px solid #E8E6E0; color: #000; text-decoration: none; }
+nav.next a:last-child { border-bottom: 1px solid #C2C0B9; }
+nav.next b { display: block; text-wrap: balance; font-size: 20px; font-weight: 400; line-height: 1.25; letter-spacing: -.01em; }
+nav.next span { display: block; margin-top: 5px; font-size: 15px; line-height: 1.45; color: #5B5A55; }
+nav.next a::after { content: "→"; position: absolute; right: 4px; top: 19px; }
+nav.next a:hover b { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+@media screen { nav.next + hr { visibility: hidden; margin: 0; } }   /* the block closes with its own rule */
+@media print { nav.next { display: none !important; } }
+</style>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -1394,6 +1406,11 @@ svg [data-ix]:hover { opacity: .72; }
 
 <div class="call"><p><b>A version for your coding agent.</b> The same method is written out as operating instructions that an AI agent can follow end to end: the rules, the file formats, reference code and four worked examples. If you use Dyalect, your own coding agent can read it through our MCP server and build the cases in your code, where the real system and its data are.</p></div>
 
+<!--next--><nav class="next" aria-label="Read next">
+<p>Read next</p>
+<a href="../test-the-episode-not-the-call/"><b>Test a model swap on the whole episode, not on the call</b><span>The same care applied to one decision: can a cheaper model take this step?</span></a>
+<a href="../surgical-fine-tuning/"><b>Surgical fine-tuning: teach one skill, keep the rest</b><span>One new skill, five old ones tested after every run.</span></a>
+</nav><!--/next-->
 <hr>
 <h3 id="sec-citation">Citation</h3>
 <div class="cite">

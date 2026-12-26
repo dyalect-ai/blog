@@ -28,6 +28,7 @@ AUTHOR = "Dyalect Research"
 # back matter stays out of the table of contents
 SKIP_TOC = {"acknowledgements", "acknowledgments", "citation", "references"}
 POSTS = sorted(json.load(open(os.path.join(HERE, "posts.json"), encoding="utf-8")), key=lambda p: p["date"], reverse=True)
+HOME_DESC = "Dyalect builds small AI models trained for one company’s tasks, and publishes the research behind them: training, evaluation and interpretability."
 MINUTES = {}  # slug -> reading time, filled while each post is enhanced
 
 # The Dyalect mark: a frame with a gem in its top-right corner. On the page it takes the
@@ -88,6 +89,21 @@ footer nav a:hover { color: #fff; }
 """
 
 
+NEXT_CSS = """<style id="css-next">
+nav.next { margin: 72px 0 0; border-top: 1px solid #000; }
+nav.next p { margin: 0; padding: 12px 0 14px; font: 500 12px/1.3 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: #5B5A55; text-align: left; }
+nav.next a { position: relative; display: block; padding: 18px 44px 18px 0; border: 0; border-top: 1px solid #E8E6E0; color: #000; text-decoration: none; }
+nav.next a:last-child { border-bottom: 1px solid #C2C0B9; }
+nav.next b { display: block; text-wrap: balance; font-size: 20px; font-weight: 400; line-height: 1.25; letter-spacing: -.01em; }
+nav.next span { display: block; margin-top: 5px; font-size: 15px; line-height: 1.45; color: #5B5A55; }
+nav.next a::after { content: "→"; position: absolute; right: 4px; top: 19px; }
+nav.next a:hover b { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+@media screen { nav.next + hr { visibility: hidden; margin: 0; } }   /* the block closes with its own rule */
+@media print { nav.next { display: none !important; } }
+</style>
+"""
+
+
 def esc(s):
     return html.escape(s, quote=True)
 
@@ -112,6 +128,7 @@ def reading_minutes(body):
     text = re.sub(r"<!--noread-->.*?<!--/noread-->", " ", text, flags=re.S)
     text = re.sub(r'<nav class="toc".*?</nav>', " ", text, flags=re.S)
     text = re.sub(r'<p class="totop">.*?</p>', " ", text, flags=re.S)
+    text = re.sub(r"<!--next-->.*?<!--/next-->", " ", text, flags=re.S)
     text = re.sub(r"<footer.*?</footer>", " ", text, flags=re.S)
     text = re.sub(r'<div class="byline">.*?</div>', " ", text, flags=re.S)
     text = re.sub(r'<a class="skip".*?</a>', " ", text, flags=re.S)
@@ -143,7 +160,7 @@ def site_footer(rel):
 </footer>"""
 
 
-def page(rel, path, title, desc, tab, hero, body, image=None, short=True):
+def page(rel, path, title, desc, tab, hero, body, image=None, short=True, ld=None):
     url = SITE["base"] + path
     image = image or SITE["base"] + "assets/og.jpg"
     slash = ("<script>if(!location.pathname.endsWith('/'))"
@@ -156,6 +173,7 @@ def page(rel, path, title, desc, tab, hero, body, image=None, short=True):
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{esc(title)}</title>
 <meta name="description" content="{esc(desc)}">
+{f'<link rel="canonical" href="{url}">' if ld else '<meta name="robots" content="noindex">'}
 <meta name="theme-color" content="#000000">
 <meta property="og:url" content="{url}">
 <meta property="og:type" content="website">
@@ -168,6 +186,7 @@ def page(rel, path, title, desc, tab, hero, body, image=None, short=True):
 <link rel="icon" href="{FAVICON}">
 <link rel="apple-touch-icon" href="{rel}assets/avatar.png">
 <link rel="stylesheet" href="{rel}assets/site.css">
+{ld_script(ld) if ld else ""}
 </head>
 <body>
 {SKIP}
@@ -243,7 +262,9 @@ def home():
 <div class="pillar"><h2><span class="marker">3</span>Serve</h2><p>Served where you need them.</p></div>
 </div>"""
     body = section("01", "Research.", "Part of our work is research on what happens inside models, and how to change it directly.") + cards("")
-    return page("", "", SITE["name"], "Specialized intelligence for the enterprise.", "Home", hero, body, short=False)
+    ld = {"@context": "https://schema.org", "@type": "WebSite", "name": SITE["name"], "url": SITE["base"],
+          "description": HOME_DESC, "publisher": {"@type": "Organization", "name": SITE["name"], "url": SITE["base"], "logo": SITE["base"] + "assets/avatar.png"}}
+    return page("", "", f"{SITE['name']} · Specialized models for the enterprise", HOME_DESC, "Home", hero, body, short=False, ld=ld)
 
 
 def index():
@@ -251,8 +272,10 @@ def index():
 <h1>Research from <span class="hl">dyalect.</span></h1>
 <p class="lead">What we learn while building specialized models: how to train them, measure them, serve them, and what happens inside them. Every post comes with the numbers behind its claims.</p>"""
     body = section("01", "All posts.") + cards("../")
-    return page("../", "posts/", f"Blog · {SITE['name']}", "Research notes from Dyalect on building, measuring and understanding specialized models.",
-                "Blog", hero, body)
+    desc = "Research notes from Dyalect on small specialized models: fine-tuning, reinforcement learning, evaluation, routing and interpretability."
+    ld = {"@context": "https://schema.org", "@type": "Blog", "name": f"{SITE['name']} research blog", "url": SITE["base"] + "posts/", "description": desc,
+          "blogPost": [{"@type": "BlogPosting", "headline": p["title"], "url": SITE["base"] + p["slug"] + "/", "datePublished": p["date"]} for p in POSTS]}
+    return page("../", "posts/", f"Research blog: small specialized models · {SITE['name']}", desc, "Blog", hero, body, ld=ld)
 
 
 def not_found():
@@ -360,25 +383,58 @@ def enhance_post(text, post):
         text = re.sub(r"<main>", '<main id="main">', text, count=1)
 
     # 8. head additions: feed discovery, Article JSON-LD, styles
-    ld = {
+    head_add = (
+        FEED_LINK.format(name=esc(SITE["name"]), href="../feed.xml") + "\n"
+        + ("" if 'rel="canonical"' in text else '<link rel="canonical" href="' + url + '">\n')
+        + ld_script(article_ld(post)) + "\n"
+        + POST_CSS
+    )
+    text = text.replace("</head>", head_add + "</head>", 1)
+    text = text.rstrip() + "\n<!-- build:enhanced -->\n"
+    return text
+
+
+def article_ld(post):
+    url = SITE["base"] + post["slug"] + "/"
+    return {
         "@context": "https://schema.org",
         "@type": "Article",
         "headline": post["title"],
         "description": post["summary"],
         "datePublished": post["date"],
+        "dateModified": post.get("updated") or post["date"],
         "url": url,
+        "mainEntityOfPage": url,
         "image": url + "og.jpg",
-        "author": {"@type": "Organization", "name": AUTHOR},
-        "publisher": {"@type": "Organization", "name": AUTHOR},
+        "author": {"@type": "Organization", "name": AUTHOR, "url": SITE["base"]},
+        "publisher": {"@type": "Organization", "name": SITE["name"], "url": SITE["base"], "logo": SITE["base"] + "assets/avatar.png"},
     }
-    head_add = (
-        FEED_LINK.format(name=esc(SITE["name"]), href="../feed.xml") + "\n"
-        + ("" if 'rel="canonical"' in text else '<link rel="canonical" href="' + url + '">\n')
-        + '<script type="application/ld+json">' + json.dumps(ld, ensure_ascii=False) + "</script>\n"
-        + POST_CSS
-    )
-    text = text.replace("</head>", head_add + "</head>", 1)
-    text = text.rstrip() + "\n<!-- build:enhanced -->\n"
+
+
+def ld_script(data):
+    return '<script type="application/ld+json">' + json.dumps(data, ensure_ascii=False).replace("</", "<\\/") + "</script>"
+
+
+def refresh_post(text, post):
+    """What posts.json says about a post is written into the page on every build: search text, dates, what to read next."""
+    if post.get("search"):
+        text, n = re.subn(r'<meta name="description" content="[^"]*">', lambda m: f'<meta name="description" content="{esc(post["search"])}">', text, count=1)
+        assert n, f"{post['slug']}: no description to fill in"
+    if post.get("search_title"):
+        text = re.sub(r"<title>.*?</title>", lambda m: f"<title>{esc(post['search_title'])} · {esc(SITE['name'])}</title>", text, count=1, flags=re.S)
+    text = re.sub(r'<script type="application/ld\+json">.*?</script>', lambda m: ld_script(article_ld(post)), text, count=1, flags=re.S)
+
+    text = re.sub(r"<!--next-->.*?<!--/next-->\n", "", text, flags=re.S)
+    text = re.sub(r'<style id="css-next">.*?</style>\n', "", text, flags=re.S)
+    if post.get("next"):
+        titles = {p["slug"]: p["title"] for p in POSTS}
+        rows = "\n".join(f'<a href="../{n["slug"]}/"><b>{esc(titles[n["slug"]])}</b><span>{esc(n["why"])}</span></a>' for n in post["next"])
+        block = f'<!--next--><nav class="next" aria-label="Read next">\n<p>Read next</p>\n{rows}\n</nav><!--/next-->\n'
+        # after the argument ends, before the citation and references
+        at = text.rfind("<hr", 0, text.index("</article>"))
+        assert at > 0, f"{post['slug']}: no rule between the article and its back matter"
+        text = text[:at] + block + text[at:]
+        text = text.replace("</head>", NEXT_CSS + "</head>", 1)
     return text
 
 
@@ -436,7 +492,7 @@ def main():
         page_path = os.path.join(HERE, p["slug"], "index.html")
         assert os.path.exists(page_path), f"missing post {p['slug']}"
         original = open(page_path, encoding="utf-8").read()
-        updated = enhance_post(original, p)
+        updated = refresh_post(enhance_post(original, p), p)
         # two elements with one id send a contents link to the wrong one, so the click does nothing
         ids = re.findall(r'<[a-z][^>]*?\sid="([^"]+)"', re.sub(r"<script\b.*?</script>", "", updated, flags=re.S))
         twice = sorted({i for i in ids if ids.count(i) > 1})
@@ -447,7 +503,7 @@ def main():
         if updated != original:
             with open(page_path, "w", encoding="utf-8", newline="\n") as f:
                 f.write(updated)
-            print(f"enhanced {p['slug']} ({minutes} min)")
+            print(f"updated {p['slug']} ({minutes} min)")
     write("index.html", home())
     write("posts/index.html", index())
     write("404.html", not_found())

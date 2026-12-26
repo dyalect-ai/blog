@@ -5,14 +5,37 @@
     "date": "2026-11-07",
     "tag": "Interpretability",
     "summary": "We hand-wrote a calculator into a real chat model: 16 new layers that make Qwen2.5-0.5B multiply exactly, while its own 24 layers compute what they did before. Then we pointed standard interpretability tools at this known circuit. Attribution patching missed 13 of the 14 blocks that activation patching shows doing the work.",
-    "cover": "bleed"
+    "cover": "bleed",
+    "search": "We wrote a calculator into Qwen2.5-0.5B by hand, then used it to grade activation patching, attribution patching, integrated gradients and the logit lens.",
+    "next": [
+      {
+        "slug": "teaching-a-small-model-to-write-weights",
+        "why": "A 0.8B model learns to write weights itself."
+      },
+      {
+        "slug": "surgical-fine-tuning",
+        "why": "What moves inside a large model when you fine-tune it."
+      }
+    ],
+    "search_title": "A hand-written answer key inside a real model: grading interpretability tools on Qwen2.5-0.5B"
   },
   {
     "slug": "teaching-a-small-model-to-write-weights",
     "title": "We taught a 0.8B model to hand-write part of a neural network",
     "date": "2026-11-09",
     "tag": "Weight writing",
-    "summary": "Frontier model Fable hand-wrote a wake-word detector’s last layer, 129 numbers, no training, by experimenting like a neuroscientist. Told the method, a 0.8B model failed; taught by example, it caught 84% of held-out synthetic utterances at 2 false alarms per 1,000 clips, against Fable’s 78%."
+    "summary": "Frontier model Fable hand-wrote a wake-word detector’s last layer, 129 numbers, no training, by experimenting like a neuroscientist. Told the method, a 0.8B model failed; taught by example, it caught 84% of held-out synthetic utterances at 2 false alarms per 1,000 clips, against Fable’s 78%.",
+    "search": "A frontier model worked out how to write a wake-word detector by hand. We taught a 0.8B model to do it: 84% caught on held-out synthetic voices.",
+    "next": [
+      {
+        "slug": "llm-weight-edit-interpretability",
+        "why": "Weights written by hand on a larger scale: 16 layers inside a chat model."
+      },
+      {
+        "slug": "weak-to-strong-rl-amplification",
+        "why": "Another way to pass a skill between a small model and a large one."
+      }
+    ]
   },
   {
     "slug": "from-general-judges-to-specified-cases",
@@ -20,14 +43,36 @@
     "date": "2026-11-27",
     "tag": "Evaluation",
     "summary": "Many teams test an AI system with a judge that reads the whole run and gives a score. It is fine for finding failures and a poor basis for approving a release or training a model. What the two stages of evaluation are, one worked case, and six questions that tell you which you are in.",
-    "cover_bg": "#FFFFFF"
+    "cover_bg": "#FFFFFF",
+    "search": "Most AI evaluations ask a judge to score a whole run. A better one decides what good means first. The two stages, one worked case, six questions.",
+    "next": [
+      {
+        "slug": "test-the-episode-not-the-call",
+        "why": "The same care applied to one decision: can a cheaper model take this step?"
+      },
+      {
+        "slug": "surgical-fine-tuning",
+        "why": "One new skill, five old ones tested after every run."
+      }
+    ]
   },
   {
     "slug": "test-the-episode-not-the-call",
     "title": "Test a model swap on the whole episode, not on the call",
     "date": "2026-11-30",
     "tag": "Routing",
-    "summary": "Moving one step of an AI agent to a cheaper model changes every call after it. On three real agents, replay passed a swap that lost 0.30 of episode success and LLM judges one that lost 0.35. Re-running episodes from the changed call caught both, and still moved five of six steps of one agent to small specialists at 0.39 of frontier cost."
+    "summary": "Moving one step of an AI agent to a cheaper model changes every call after it. On three real agents, replay passed a swap that lost 0.30 of episode success and LLM judges one that lost 0.35. Re-running episodes from the changed call caught both, and still moved five of six steps of one agent to small specialists at 0.39 of frontier cost.",
+    "search": "Moving one step of an AI agent to a cheaper model changes every call after it. Replay and LLM judges missed large drops; re-running episodes did not.",
+    "next": [
+      {
+        "slug": "from-general-judges-to-specified-cases",
+        "why": "How to write down what a good run is before you grade one."
+      },
+      {
+        "slug": "specialists-over-generalists",
+        "why": "How far a model trained for a single job can go."
+      }
+    ]
   },
   {
     "slug": "weak-to-strong-rl-amplification",
@@ -35,7 +80,18 @@
     "date": "2026-12-17",
     "tag": "Post-training",
     "summary": "We ran reinforcement learning on a 0.8B model, measured how it changed the model's next-token scores, and passed that change to a 27B model without labels. The 27B went from 75.3% to 79.4% on 360 reasoning problems. Copying the small model outright cost it 22.5 points.",
-    "cover_bg": "#F7611D"
+    "cover_bg": "#F7611D",
+    "search": "Reinforcement learning on a 0.8B model, passed to a 27B model without labels, took it from 75.3% to 79.4% on 360 reasoning problems.",
+    "next": [
+      {
+        "slug": "teaching-a-small-model-to-write-weights",
+        "why": "A 0.8B model learns a frontier model’s method from examples."
+      },
+      {
+        "slug": "surgical-fine-tuning",
+        "why": "What fine-tuning costs the skills you did not train."
+      }
+    ]
   },
   {
     "slug": "surgical-fine-tuning",
@@ -43,13 +99,36 @@
     "date": "2026-12-18",
     "tag": "Fine-tuning",
     "summary": "We fine-tuned a 35B mixture-of-experts model on SQL in 18 ways and tested five other skills after each run. All 18 learned SQL. Three damaged the rest, and those were the runs whose choice of experts had shifted most. Holding that choice steady kept all five skills at a learning rate that otherwise cost 8.7 points.",
-    "cover_bg": "#F3F2EE"
+    "cover_bg": "#F3F2EE",
+    "search": "We fine-tuned a 35B mixture-of-experts model on SQL in 18 ways and tested five other skills. Three runs did damage. Here is what they had in common.",
+    "next": [
+      {
+        "slug": "weak-to-strong-rl-amplification",
+        "why": "Move a skill from a 0.8B model into a 27B one, without labels."
+      },
+      {
+        "slug": "specialists-over-generalists",
+        "why": "When a small model trained for one job is enough."
+      }
+    ]
   },
   {
     "slug": "specialists-over-generalists",
     "title": "Specialists over generalists: a 1M-parameter model out-reads a 35B one",
     "date": "2026-12-21",
     "tag": "Specialists",
-    "summary": "We trained models of about a million parameters, each for one job, and tested them against general models up to 35,000 times larger. Ours named 63% of molecule drawings exactly against 10%, got 73% of piano notes right against 28% at most, and read 61% of formulas against 54%."
+    "summary": "We trained models of about a million parameters, each for one job, and tested them against general models up to 35,000 times larger. Ours named 63% of molecule drawings exactly against 10%, got 73% of piano notes right against 28% at most, and read 61% of formulas against 54%.",
+    "search": "Models of about 1M parameters, each trained for one job, against Qwen4-35B-A3B: molecules 63% vs 10% exact, piano notes 73% vs at most 28%.",
+    "next": [
+      {
+        "slug": "surgical-fine-tuning",
+        "why": "The other route: teach a large model one more skill without losing the rest."
+      },
+      {
+        "slug": "test-the-episode-not-the-call",
+        "why": "How to check that a small model can take over one step of an agent."
+      }
+    ],
+    "updated": "2026-12-22"
   }
 ]
